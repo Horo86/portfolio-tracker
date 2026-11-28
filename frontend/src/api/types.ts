@@ -655,3 +655,43 @@ export type ImportConfirmOut = {
   assets_created: string[];
   warnings: ImportWarning[];
 };
+
+// History (D-204, D-206) -----------------------------------------------------------------------
+
+export type HistoryRange = "1M" | "6M" | "1Y" | "3Y" | "5Y" | "MAX";
+
+/** From `start` to `end`, both included. */
+export type DateRange = { start: string; end: string };
+
+/** One sample day of a view's value (Q4): the chart draws `securities` against `valued_cost`;
+ * `unrealized` is the gap between them, from the server (D-206); `cash` and `total` are not
+ * shown. */
+export type ValuePoint = {
+  day: string;
+  securities: DecimalStr;
+  invested_capital: DecimalStr;
+  valued_cost: DecimalStr;
+  unrealized: DecimalStr;
+  cash: DecimalStr;
+  total: DecimalStr;
+  partial: boolean;
+  stale: boolean;
+};
+
+/** `GET /portfolio/history` and `GET /accounts/{id}/history` (D-204). */
+export type ValueHistory = {
+  currency: string;
+  valuation_day: string;
+  range: HistoryRange;
+  range_start: string | null;
+  step: "DAY" | "WEEK" | "MONTH";
+  first_day: string | null;
+  start_currency: string | null;
+  points: ValuePoint[];
+  stale: DateRange[];
+  partial: boolean;
+  unavailable_currencies: string[];
+  estimated: string[];
+  history_pending: boolean;
+  history_unverified: number;
+};
