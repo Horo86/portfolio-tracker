@@ -24,16 +24,36 @@ if (typeof HTMLDialogElement.prototype.showModal !== "function") {
 }
 
 // The dashboard's charts (ECharts, SVG) are not drawn in jsdom: a stand-in shows the option it
-// would draw, so a test checks what would be drawn. Their own look is checked end to end.
+// would draw (at a width of 800 px), so a test checks what would be drawn. Their own look is
+// checked end to end. A line chart's axis pointer (D-206) is a hidden field of the stand-in: a
+// test types a point's index in it ("" for the pointer leaving) to move the readout.
+type StandInProps = {
+  build: (theme: object, animation: boolean, width: number) => object;
+  onPointer?: (index: number | null) => void;
+};
 vi.mock("../charts/Chart", () => ({
-  default: ({ build }: { build: (theme: object, animation: boolean) => object }) =>
-    createElement("div", {
-      "data-testid": "chart",
-      "aria-hidden": "true",
-      "data-option": JSON.stringify(
-        build({ colors: ["#000001", "#000002", "#000003", "#000004"], surface: "#fff", muted: "#555" }, true),
-      ),
-    }),
+  default: ({ build, onPointer }: StandInProps) =>
+    createElement(
+      "div",
+      {
+        "data-testid": "chart",
+        "aria-hidden": "true",
+        "data-option": JSON.stringify(
+          build(
+            { colors: ["#000001", "#000002", "#000003", "#000004"], surface: "#fff", muted: "#555" },
+            true,
+            800,
+          ),
+        ),
+      },
+      onPointer &&
+        createElement("input", {
+          "data-testid": "chart-pointer",
+          hidden: true,
+          onChange: (event: { target: { value: string } }) =>
+            onPointer(event.target.value === "" ? null : Number(event.target.value)),
+        }),
+    ),
 }));
 
 // Both languages, so a test can use either one at once.
