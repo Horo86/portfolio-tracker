@@ -52,11 +52,11 @@ Detailed field rules: `domain-rules.md` §2.
 - All derived data is recalculated after every change.
 
 ## Dashboard
-The primary screen. The current value gets the most prominent area (the historical value is V2, D-156). It shows:
+The primary screen. The current value gets the most prominent area; the value over time follows it (D-206). It shows:
 - Total portfolio value (securities + cash, cash visible separately)
 - Invested capital (cost basis of open positions)
 - Gain/loss gross and net of taxes, split into unrealized and realized: total gain in € only; unrealized and realized in € and % (realized % gross and net, D-41); income in €; taxes withheld in €
-- Historical portfolio evolution (ranges: 1M, 6M, 1Y, 3Y, 5Y, max): V2 (D-156)
+- Historical portfolio evolution (ranges: 1M, 6M, 1Y, 3Y, 5Y, max): the value of the securities against the invested capital (D-203, D-206)
 - Allocation by asset, by asset type, by currency
 - Best and worst performers (unrealized %)
 - Passive income history (dividends and coupons by month/year)
