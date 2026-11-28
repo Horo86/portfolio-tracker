@@ -21,6 +21,14 @@ from factories import (
 
 from portfolio_tracker.engine.breakdown import CASH, breakdown, breakdown_input
 from portfolio_tracker.engine.edits import delete, delete_all_for_asset, edit
+from portfolio_tracker.engine.history import (
+    DateRange,
+    HistoryAccount,
+    MarkerKind,
+    account_history,
+    asset_price_history,
+    portfolio_history,
+)
 from portfolio_tracker.engine.ledger import NegativeQuantityError, cost_removed_for, replay
 from portfolio_tracker.engine.metrics import summarize
 from portfolio_tracker.engine.model import Asset, AssetType, QuoteUnit, Transaction
@@ -461,3 +469,107 @@ def test_e14_manual_price_before_a_split() -> None:
     assert (pv.price, pv.value) == (d("50.00"), d("1000.00"))
     _, pv = on(date(2026, 5, 31), on_split_day)
     assert (pv.price, pv.value) == (d("16.66666667"), d("1000.00000020"))
+
+
+def test_e14_through_the_history_engine() -> None:
+    """E14 on the value series and the price chart: the same price the totals use."""
+    a = etf()
+    txs = (
+        buy(a, date(2026, 3, 2), "10", "1000.00"),
+        split(a, date(2026, 4, 15), "2", "1"),
+        split(a, date(2026, 5, 20), "3", "1"),
+    )
+    account = HistoryAccount(uuid4(), "EUR", txs)
+    manual = PriceHistory({date(2026, 3, 31): d("120.00")}, {date(2026, 3, 31)})
+    end = date(2026, 5, 31)
+    history = account_history(
+        account, assets_by_id(a), {a.id: manual}, FxRates({}), start=None, valuation_day=end
+    )
+    value = {p.day: p.securities for p in history.points}
+    assert value[date(2026, 4, 14)] == d("1200.00")  # 10 x 120.00, before the first split
+    assert value[date(2026, 4, 30)] == d("1200.00")  # 20 x 60.00
+    assert value[end] == d("1200.00")  # 60 x 20.00
+    assert history.estimated == (a.id,) and history.stale == ()
+    chart = asset_price_history(a, [account], manual, start=None, valuation_day=end)
+    assert [(p.day, p.price) for p in chart.points] == [(date(2026, 3, 31), d("20.00"))]
+    assert {p.price for p in chart.days if p.price is not None} == {d("20.00")}
+    assert {p.pmc for p in chart.days} == {d("16.66666667")}  # 1000 / 60 in today's units
+
+
+def test_e15_a_split_on_the_value_series_and_the_price_chart() -> None:
+    a = etf()
+    bought, split_day, end = date(2026, 3, 2), date(2026, 6, 1), date(2026, 6, 30)
+    txs = (buy(a, bought, "10", "1000.00", unit_price=d("100.00")), split(a, split_day, "2", "1"))
+    closes = PriceHistory(
+        {bought: d("50.00"), date(2026, 5, 29): d("52.00"), split_day: d("52.50"), end: d("55.00")}
+    )
+    account = HistoryAccount(uuid4(), "EUR", txs)
+    history = account_history(
+        account, assets_by_id(a), {a.id: closes}, FxRates({}), start=None, valuation_day=end
+    )
+    value = {p.day: p.securities for p in history.points}
+    assert value[bought] == d("1000.00")  # 10 x 2 x 50.00, not 500.00
+    assert value[date(2026, 5, 29)] == d("1040.00")
+    assert value[split_day] == d("1050.00")
+    assert value[end] == d("1100.00")
+    assert {p.invested_capital for p in history.points} == {d("1000.00")}
+    chart = asset_price_history(a, [account], closes, start=None, valuation_day=end)
+    assert [p.price for p in chart.points] == [d("50.00"), d("52.00"), d("52.50"), d("55.00")]
+    assert {p.pmc for p in chart.days} == {d("50")}  # 1000.00 / (10 x 2), then 1000.00 / 20
+    assert [(m.kind, m.price) for m in chart.markers] == [
+        (MarkerKind.BUY, d("50.00")),
+        (MarkerKind.SPLIT, None),
+    ]
+    assert not chart.adjusted_suspect
+
+    # A reverse split 2:3: the quantity in today's units is rounded once (§0).
+    b = etf()
+    reverse = (buy(b, bought, "10", "300.00"), split(b, split_day, "2", "3"))
+    closes_b = PriceHistory({bought: d("45.00")})
+    account_b = HistoryAccount(uuid4(), "EUR", reverse)
+    history_b = account_history(
+        account_b, assets_by_id(b), {b.id: closes_b}, FxRates({}), start=None, valuation_day=end
+    )
+    assert history_b.points[0].securities == d("300.00000015")  # 6.66666667 x 45.00
+    assert history_b.points[-1].securities == d("300.00000015")
+    chart_b = asset_price_history(b, [account_b], closes_b, start=None, valuation_day=end)
+    assert chart_b.days[0].pmc == d("44.99999998")  # 300.00 / 6.66666667
+
+
+def test_e16_fx_day_by_day() -> None:
+    x = etf("USD")
+    jan = [date(2026, 1, day) for day in range(1, 32)]
+    txs = (deposit(jan[4], "1100.00"), buy(x, jan[4], "10", "1000.00"))
+    account = HistoryAccount(uuid4(), "USD", txs)
+    closes = PriceHistory(
+        {
+            jan[4]: d("100.00"),
+            jan[6]: d("101.00"),
+            jan[7]: d("102.00"),
+            jan[13]: d("104.00"),
+            jan[14]: d("104.00"),
+        }
+    )
+    fx = FxRates({"USD": {jan[6]: d("1.25"), jan[7]: d("1.20"), jan[14]: d("1.30")}})
+    history = portfolio_history(
+        [account],
+        assets_by_id(x),
+        {x.id: closes},
+        fx,
+        "EUR",
+        start=date(2026, 1, 1),
+        valuation_day=jan[14],
+    )
+    assert history.start_currency == "USD" and history.points[0].day == jan[6]
+    points = {p.day: (p.securities, p.cash, p.invested_capital) for p in history.points}
+    assert points[jan[6]] == (d("808.00"), d("80.00"), d("800.00"))
+    assert points[jan[7]] == (d("850.00"), d("83.33333333"), d("833.33333333"))
+    assert points[jan[13]] == (d("866.66666667"), d("83.33333333"), d("833.33333333"))
+    assert points[jan[14]] == (d("800.00"), d("76.92307692"), d("769.23076923"))
+    assert history.stale == (DateRange(jan[13], jan[13]),)  # the rate of 8 Jan, 6 days old
+    assert not history.partial
+    own = account_history(
+        account, assets_by_id(x), {x.id: closes}, FxRates({}), start=None, valuation_day=jan[14]
+    )
+    assert own.points[0].day == jan[4] and own.start_currency is None  # USD in USD: no rate
+    assert own.points[0].securities == d("1000.00")
