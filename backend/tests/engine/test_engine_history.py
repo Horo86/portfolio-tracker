@@ -226,6 +226,8 @@ def test_a_position_quoted_without_any_rate_makes_the_points_partial() -> None:
     last = history.points[-1]
     assert history.unavailable_currencies == ("USD",) and history.partial and last.partial
     assert (last.securities, last.valued_cost, last.invested_capital) == (d(100), d(100), d(180))
+    # The gap between the two lines is on the cost counted, as the summary's (D-206, D-64).
+    assert last.unrealized == d(0)
 
 
 def test_nothing_in_scope_gives_no_points_and_a_purchase_on_the_valuation_day_one() -> None:
