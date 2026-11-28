@@ -28,6 +28,7 @@
     },
     "notes": {
       "stale": "From {{from}} to {{to}} some prices or rates were not up to date (the app was off or the source did not answer): those days use the last value available, which the next update replaces.",
+      "staleOneDay": "On {{day}} some prices or rates were not up to date (the app was off or the source did not answer): that day uses the last value available, which the next update replaces.",
       "staleMore_one": "And one more period, marked • in the table.",
       "staleMore_other": "And {{count}} more periods, marked • in the table.",
       "estimated_one": "1 security valued with manual prices or at cost in this period",

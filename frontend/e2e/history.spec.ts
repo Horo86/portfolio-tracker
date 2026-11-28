@@ -64,6 +64,10 @@ test.describe("the history card on the development data", () => {
     const money = (value: string, currency = "EUR") => formatMoney(value, currency, "it");
     const card = page.getByRole("region", { name: "Andamento nel tempo" });
     const summary = await get<PortfolioSummary>(page, "/portfolio/summary");
+    // The card shows the invested capital drawn (valued_cost): the figure card's own unless a
+    // part is left out, which the development data never is.
+    expect(summary.partial).toBe(false);
+    expect(summary.valued_cost).toBe(summary.invested_capital);
     const total = page.getByRole("region", { name: "Valore totale" });
     await expect(total).toContainText(`Titoli ${money(summary.securities_value)}`);
     let table = await openTable(card, "Mostra i dati in tabella");
@@ -75,6 +79,7 @@ test.describe("the history card on the development data", () => {
     const accounts = await get<Account[]>(page, "/accounts");
     const eur = accounts.find((a) => a.currency === "EUR") as Account;
     const one = await get<AccountSummary>(page, `/accounts/${eur.id}/summary`);
+    expect(one.valued_cost).toBe(one.invested_capital);
     const history = await get<ValueHistory>(page, `/accounts/${eur.id}/history?range=1Y`);
     await page.getByLabel("Conto in vista").selectOption({ label: eur.name });
     await expect(page.getByText(`Vista: ${eur.name} · valori in EUR`)).toBeVisible();

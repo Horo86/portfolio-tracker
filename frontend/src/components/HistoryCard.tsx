@@ -151,15 +151,15 @@ function HistoryView({ history, search }: { history: ValueHistory; search: strin
             ? t("history.summaryOne", {
                 day: formatDay(first.day, locale),
                 securities: money(first.securities),
-                invested: money(first.invested_capital),
+                invested: money(first.valued_cost),
               })
             : t("history.summary", {
                 from: formatDay(first.day, locale),
                 to: formatDay(points[last].day, locale),
                 securitiesFrom: money(first.securities),
                 securitiesTo: money(points[last].securities),
-                investedFrom: money(first.invested_capital),
-                investedTo: money(points[last].invested_capital),
+                investedFrom: money(first.valued_cost),
+                investedTo: money(points[last].valued_cost),
               })}
         </p>
       )}
@@ -179,7 +179,9 @@ function HistoryView({ history, search }: { history: ValueHistory; search: strin
 
 type Money = (value: string, signed?: boolean) => string;
 
-/** The point under the pointer, else the valuation day: the server's figures, formatted. */
+/** The point under the pointer, else the valuation day: the server's figures, formatted. The
+ * invested capital is the one drawn (`valued_cost`, the cost of the positions counted), so the
+ * securities, the invested capital and the difference add up, also on a partial point. */
 function Readout({ point, money }: { point: ValuePoint; money: Money }) {
   const { t, i18n } = useTranslation();
   return (
@@ -191,7 +193,7 @@ function Readout({ point, money }: { point: ValuePoint; money: Money }) {
       </p>
       <ul className="history-readout-list small">
         <li>
-          {t("history.invested")} <span className="num">{money(point.invested_capital)}</span>
+          {t("history.invested")} <span className="num">{money(point.valued_cost)}</span>
         </li>
         <li>
           {t("history.difference")}{" "}
@@ -225,7 +227,9 @@ function NoteText({ note, search }: { note: HistoryNote; search: string }) {
     case "onePoint":
       return t("history.notes.onePoint");
     case "stale":
-      return t("history.notes.stale", { from: day(note.range.start), to: day(note.range.end) });
+      return note.range.start === note.range.end
+        ? t("history.notes.staleOneDay", { day: day(note.range.start) })
+        : t("history.notes.stale", { from: day(note.range.start), to: day(note.range.end) });
     case "staleMore":
       return t("history.notes.staleMore", { count: note.count });
     case "estimated": {
@@ -240,7 +244,8 @@ function NoteText({ note, search }: { note: HistoryNote; search: string }) {
   }
 }
 
-/** Every point as the route sampled it, oldest first: the last row is the valuation day.
+/** Every point as the route sampled it, oldest first: the last row is the valuation day. The
+ * invested capital is `valued_cost`, as in the readout.
  * The rows are made only once the table is opened. */
 function PointsTable({ points, money }: { points: ValuePoint[]; money: Money }) {
   const { t, i18n } = useTranslation();
@@ -284,7 +289,7 @@ function PointsTable({ points, money }: { points: ValuePoint[]; money: Money }) 
                     {money(p.securities)}
                   </Td>
                   <Td className="num" label={t("history.invested")}>
-                    {money(p.invested_capital)}
+                    {money(p.valued_cost)}
                   </Td>
                   <Td className="num" label={t("history.difference")}>
                     {money(p.unrealized, true)}

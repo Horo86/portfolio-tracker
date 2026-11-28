@@ -105,7 +105,7 @@ test("the history line redraws in dark when the device switches (D-206)", async 
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "scuro");
   await expect(line).toHaveAttribute("stroke", /^#818cf8$/i);
-  // The invested capital: thinner, in dark --chart-2.
+  // The invested capital: thinner (1.5 px), in dark --chart-2.
   const chart2 = await page.evaluate(() =>
     getComputedStyle(document.documentElement).getPropertyValue("--chart-2").trim(),
   );
@@ -114,7 +114,7 @@ test("the history line redraws in dark when the device switches (D-206)", async 
     .evaluateAll((paths) =>
       paths.map((path) => [path.getAttribute("stroke")?.toLowerCase(), path.getAttribute("stroke-width")]),
     );
-  expect(invested).toContainEqual([chart2.toLowerCase(), null]); // ECharts writes no width for 1
+  expect(invested).toContainEqual([chart2.toLowerCase(), "1.5"]);
 });
 
 // After an update a tab may ask for a language chunk that is no longer on the server.

@@ -164,7 +164,7 @@ export function valueChart(
         showSymbol: false,
         symbol: "none",
         data: points.map((p) => Number(p.valued_cost)),
-        lineStyle: { color: invested, width: 1, type: "solid" as const },
+        lineStyle: { color: invested, width: 1.5, type: "solid" as const },
         itemStyle: { color: invested },
       },
     ],

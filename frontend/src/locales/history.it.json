@@ -28,6 +28,7 @@
     },
     "notes": {
       "stale": "Dal {{from}} al {{to}} alcuni prezzi o cambi non erano aggiornati (app spenta o fonte che non rispondeva): quei giorni usano l'ultimo valore disponibile, che il prossimo aggiornamento sostituisce.",
+      "staleOneDay": "Il {{day}} alcuni prezzi o cambi non erano aggiornati (app spenta o fonte che non rispondeva): quel giorno usa l'ultimo valore disponibile, che il prossimo aggiornamento sostituisce.",
       "staleMore_one": "E un altro periodo, segnato • nella tabella.",
       "staleMore_other": "E altri {{count}} periodi, segnati • nella tabella.",
       "estimated_one": "1 titolo valutato con prezzi a mano o al costo in questo periodo",

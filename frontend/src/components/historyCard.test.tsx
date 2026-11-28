@@ -165,6 +165,52 @@ describe("the history card (D-206)", () => {
     expect(link).toHaveAttribute("href", `/holdings?account=${EUR.id}&source=none`);
   });
 
+  it("a partial point: the invested capital drawn (valued_cost), so the three figures add up", async () => {
+    // A security without a rate is left out of the value, and its cost out of valued_cost; the
+    // summary's invested capital keeps it (D-64). Readout, sentence and table show valued_cost.
+    const partial = {
+      ...POINT,
+      securities: "30214.40",
+      invested_capital: "28640.00",
+      valued_cost: "25640.00",
+      unrealized: "4574.40",
+      partial: true,
+    };
+    dashboard({ points: [HISTORY.points[0], partial], partial: true });
+    renderApp("/");
+    const region = await card();
+    await within(region).findByText("Oct 24, 2026");
+    expect(readout(region)).toHaveTextContent("Invested capital €25,640.00");
+    expect(readout(region)).toHaveTextContent("Difference +€4,574.40");
+    expect(readout(region)).toHaveTextContent("Partial");
+    expect(readout(region)).not.toHaveTextContent("28,640.00");
+    expect(region).toHaveTextContent("the invested capital from €25,000.00 to €25,640.00.");
+    const table = await openTable(region);
+    const last = within(table).getAllByRole("row").at(-1) as HTMLElement;
+    expect(within(last).getAllByRole("cell").map((c) => c.textContent)).toEqual([
+      "€30,214.40",
+      "€25,640.00",
+      "+€4,574.40",
+    ]);
+    expect(region).not.toHaveTextContent("28,640.00");
+  });
+
+  it("a stale stretch of one day says that day, not from and to the same day", async () => {
+    dashboard({
+      stale: [
+        { start: "2026-08-30", end: "2026-08-30" },
+        { start: "2026-07-01", end: "2026-07-10" },
+      ],
+    });
+    renderApp("/");
+    const region = await card();
+    await within(region).findByText(/^On Aug 30, 2026 some prices or rates were not up to date/);
+    expect(notes(region)).toEqual([
+      "On Aug 30, 2026 some prices or rates were not up to date (the app was off or the source did not answer): that day uses the last value available, which the next update replaces.",
+      "From Jul 1, 2026 to Jul 10, 2026 some prices or rates were not up to date (the app was off or the source did not answer): those days use the last value available, which the next update replaces.",
+    ]);
+  });
+
   it("says nothing more for a plain series, and the sampling for weeks and months", async () => {
     dashboard({ step: "WEEK", first_day: "2023-10-29" });
     renderApp("/");
@@ -244,7 +290,12 @@ describe("the history card (D-206)", () => {
 
   it("speaks Italian with its own texts", async () => {
     dashboard(
-      { step: "WEEK", first_day: "2023-10-29", estimated: ["a", "b"] },
+      {
+        step: "WEEK",
+        first_day: "2023-10-29",
+        estimated: ["a", "b"],
+        stale: [{ start: "2026-08-30", end: "2026-08-30" }],
+      },
       { "GET /api/v1/me": { body: { ...ME, language: "it" } } },
     );
     renderApp("/");
@@ -256,5 +307,10 @@ describe("the history card (D-206)", () => {
     await within(region).findByText("Un punto per settimana (la domenica), dal 29 ott 2023.");
     expect(region).toHaveTextContent("2 titoli valutati con prezzi a mano o al costo in questo periodo");
     expect(within(region).getByText("Mostra i dati in tabella")).toBeInTheDocument();
+    expect(region).toHaveTextContent(
+      "Il 30 ago 2026 alcuni prezzi o cambi non erano aggiornati (app spenta o fonte che non " +
+        "rispondeva): quel giorno usa l'ultimo valore disponibile, che il prossimo aggiornamento " +
+        "sostituisce.",
+    );
   });
 });

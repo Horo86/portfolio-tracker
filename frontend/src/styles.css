@@ -2107,7 +2107,7 @@ h1 + .state-card {
 }
 
 .history-key-invested {
-  height: 2px;
+  height: 2.5px;
   background: var(--chart-2);
 }
 
@@ -2146,10 +2146,13 @@ h1 + .state-card {
   margin-top: 4px;
 }
 
+/* As the app's other <details> (the import help, "Altri importi", the licences): the
+   browser's own open and closed triangle, bold, a pointer; 44 px tall to tap. */
 .history-table summary {
-  display: inline-flex;
-  align-items: center;
+  display: list-item;
   min-height: 44px;
+  padding: 10px 0;
+  box-sizing: border-box;
   cursor: pointer;
   font-weight: 600;
 }

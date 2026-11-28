@@ -30,7 +30,7 @@ describe("the history chart's option (D-206)", () => {
     expect(invested.data).toEqual([25000, 25640, 25640]); // valued_cost, the line drawn (Q4)
     expect([securities.lineStyle.color, invested.lineStyle.color]).toEqual(["#000001", "#000002"]);
     expect([securities.lineStyle.type, invested.lineStyle.type]).toEqual(["solid", "solid"]);
-    expect(invested.lineStyle.width).toBeLessThan(securities.lineStyle.width);
+    expect([securities.lineStyle.width, invested.lineStyle.width]).toEqual([2.5, 1.5]);
     expect(securities.areaStyle?.color).toBe("#000001");
   });
 
