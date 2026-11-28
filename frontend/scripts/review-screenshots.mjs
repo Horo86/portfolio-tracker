@@ -70,6 +70,7 @@ import {
 } from "./review-remaining.mjs";
 import {
   demoHistoryShots,
+  drawnToTheEnd,
   NORMAL,
   normalHistoryShots,
   seedHistoryInvestor,
@@ -651,6 +652,8 @@ async function session(browser, user, size, appearance, base = BASE) {
     viewport: SIZES[size],
     hasTouch: TOUCH.has(size),
     colorScheme: appearance === "dark" ? "dark" : "light",
+    // Charts drawn at once in their final state (they honour it): never caught mid-animation.
+    reducedMotion: "reduce",
     locale: "it-IT",
     timezoneId: "UTC",
   });
@@ -675,6 +678,8 @@ async function bare(browser, size, appearance, base = BASE) {
     viewport: SIZES[size],
     hasTouch: TOUCH.has(size),
     colorScheme: appearance === "dark" ? "dark" : "light",
+    // Charts drawn at once in their final state (they honour it): never caught mid-animation.
+    reducedMotion: "reduce",
     locale: "it-IT",
     timezoneId: "UTC",
   });
@@ -768,9 +773,10 @@ async function main() {
       await side.page.goto("/");
       await side.page.getByRole("region", { name: "Andamento nel tempo" }).locator(".history-chart svg").waitFor();
       await side.page.waitForLoadState("networkidle");
-      await side.page.waitForTimeout(1500); // the line's animation
+      await drawnToTheEnd(side.page, "landscape-dark-history-dashboard");
       await shoot(side.page, "landscape-dark-history-dashboard");
       await side.page.getByRole("region", { name: "Andamento nel tempo" }).evaluate((e) => e.scrollIntoView({ block: "start" }));
+      await drawnToTheEnd(side.page, "landscape-dark-history-card");
       await shoot(side.page, "landscape-dark-history-card");
       await side.context.close();
       if (ONLY_HISTORY) return;

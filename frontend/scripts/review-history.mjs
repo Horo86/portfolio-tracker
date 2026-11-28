@@ -12,6 +12,9 @@
 // marked in the table) and the readout under the pointer; the second with a split two years
 // ago (the line goes on across it) and one two days ago (the "being updated" note). Each at
 // 1440x900, 820x1180 and 390x844, light Moderno and dark; the dashboard also at 844x390 dark.
+// The browsers ask for reduced motion (review-screenshots.mjs), so each chart is drawn at once
+// in its final state; before each shot the line is checked to reach the last point, the
+// valuation day, at the right end of the chart, and the run stops if it does not.
 import { request } from "@playwright/test";
 
 import { CSRF } from "./demo-server.mjs";
@@ -71,26 +74,61 @@ export const SPLITS = [
   ["STOCK_SPLIT", 2, { split_ratio: "2:1" }],
 ];
 
+/** Waits until every history line on the page reaches the right end of its chart (the last
+ * point is the valuation day), else fails with the shot's name. */
+export async function drawnToTheEnd(page, name) {
+  const deadline = Date.now() + 3000;
+  for (;;) {
+    const gaps = await page.locator(".history-chart").evaluateAll((charts) =>
+      charts.map((chart) => {
+        const line = chart.querySelector("svg path[stroke-width='2.5']");
+        if (!line) return Infinity;
+        return chart.getBoundingClientRect().right - line.getBoundingClientRect().right;
+      }),
+    );
+    // The grid keeps 12 px on the right; a little more for the last label's room.
+    if (gaps.every((gap) => gap <= 24)) return;
+    if (Date.now() > deadline) throw new Error(`${name}: the line stops ${Math.max(...gaps)} px short`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/** A shot of the history card's page, once its line is drawn to the end. */
+async function shot(page, name, shoot) {
+  await drawnToTheEnd(page, name);
+  await shoot(page, name);
+}
+
 async function dashboard(page, search = "") {
   await page.goto(`/${search}`);
   await page.getByRole("heading", { level: 1 }).waitFor();
   await page.getByRole("region", { name: "Andamento nel tempo" }).waitFor();
+  await page.locator('.history-card[aria-busy="false"]').waitFor();
   await page.waitForLoadState("networkidle");
 }
 
-/** Chooses a range and waits for its answer and its chart (none for fewer than 2 points). */
+// The Italian label of each range and the value the route takes.
+const ROUTE_RANGE = { "1M": "1M", "6M": "6M", "1A": "1Y", "3A": "3Y", "5A": "5Y", Tutto: "MAX" };
+
+/** Chooses a range and waits for its own answer: until it comes the card keeps the previous
+ * range's chart (keepPreviousData), so a wait for "a chart" alone could end on the old one and
+ * the new one would then be drawn during the shot. Then its chart (none for fewer than 2
+ * points). */
 async function range(page, name) {
   const card = page.getByRole("region", { name: "Andamento nel tempo" });
   const radio = card.getByRole("radio", { name });
   if (!(await radio.isChecked())) {
+    const answered = page.waitForResponse((response) =>
+      response.url().includes(`/history?range=${ROUTE_RANGE[name]}`),
+    );
     await radio.click();
-    await page.waitForLoadState("networkidle");
+    await answered;
   }
+  await page.locator('.history-card[aria-busy="false"]').waitFor();
   await card.locator(".history-readout").waitFor();
   if ((await card.locator(".history-chart-box").count()) > 0) {
     await card.locator(".history-chart svg").waitFor();
   }
-  await page.waitForTimeout(1500); // the line is revealed from the left in about a second
   return card;
 }
 
@@ -111,19 +149,19 @@ async function openTable(card) {
 export async function demoHistoryShots(page, tag, shoot) {
   await dashboard(page);
   let card = await range(page, "1A");
-  await shoot(page, `${tag}-history-dashboard`);
+  await shot(page, `${tag}-history-dashboard`, shoot);
   await top(card);
-  await shoot(page, `${tag}-history-demo-all-fx-start`);
+  await shot(page, `${tag}-history-demo-all-fx-start`, shoot);
   const accounts = await (await page.request.get("/api/v1/accounts")).json();
   const eur = accounts.find((a) => a.name === "Conto titoli");
   await dashboard(page, `?account=${eur.id}`);
   for (const [name, label] of [["1M", "1m"], ["5A", "5y"]]) {
     card = await range(page, name);
     await top(card);
-    await shoot(page, `${tag}-history-demo-${label}`);
+    await shot(page, `${tag}-history-demo-${label}`, shoot);
     await openTable(card);
     await card.locator("details").evaluate((element) => element.scrollIntoView({ block: "start" }));
-    await shoot(page, `${tag}-history-demo-${label}-table`);
+    await shot(page, `${tag}-history-demo-${label}-table`, shoot);
   }
   await range(page, "1A");
 }
@@ -135,19 +173,19 @@ export async function normalHistoryShots(page, tag, shoot, touch) {
   for (const [name, label] of [["1M", "1m"], ["1A", "1y"], ["5A", "5y"]]) {
     const card = await range(page, name);
     await top(card);
-    await shoot(page, `${tag}-history-normal-${label}`);
+    await shot(page, `${tag}-history-normal-${label}`, shoot);
   }
   // 5A: the table opened, its first rows, then the first row of the stale stretch.
   let card = page.getByRole("region", { name: "Andamento nel tempo" });
   await openTable(card);
   await card.locator("details").evaluate((element) => element.scrollIntoView({ block: "start" }));
-  await shoot(page, `${tag}-history-normal-5y-table`);
+  await shot(page, `${tag}-history-normal-5y-table`, shoot);
   await range(page, "1A");
   card = page.getByRole("region", { name: "Andamento nel tempo" });
   await openTable(card);
   const stale = card.getByRole("rowheader", { name: /non aggiornati/ }).first();
   await stale.evaluate((element) => element.scrollIntoView({ block: "center" }));
-  await shoot(page, `${tag}-history-stale-rows`);
+  await shot(page, `${tag}-history-stale-rows`, shoot);
   // The readout under the pointer, a third of the way along the line.
   await top(card);
   const box = await card.locator(".history-chart").boundingBox();
@@ -155,7 +193,7 @@ export async function normalHistoryShots(page, tag, shoot, touch) {
   if (touch) await page.touchscreen.tap(at.x, at.y);
   else await page.mouse.move(at.x, at.y);
   await page.waitForTimeout(200);
-  await shoot(page, `${tag}-history-pointer`);
+  await shot(page, `${tag}-history-pointer`, shoot);
   if (!touch) await page.mouse.move(0, 0);
 }
 
@@ -165,7 +203,7 @@ export async function splitHistoryShots(page, tag, shoot) {
   for (const [name, label] of [["1A", "1y"], ["5A", "5y"]]) {
     const card = await range(page, name);
     await top(card);
-    await shoot(page, `${tag}-history-split-pending-${label}`);
+    await shot(page, `${tag}-history-split-pending-${label}`, shoot);
   }
   await range(page, "1A");
 }
