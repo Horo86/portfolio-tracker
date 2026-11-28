@@ -5,11 +5,13 @@ Rules: domain-rules §2 quote units, §5 unrealized, §8 a manual price older th
 stored history are M4.
 """
 
+import copy
 from bisect import bisect_right
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from typing import Self
 from uuid import UUID
 
 from portfolio_tracker.engine.decimals import (
@@ -46,8 +48,17 @@ def quote_amount(asset: Asset, quantity: Decimal, price: Decimal) -> Decimal:
     return quantity * price / _QUOTE_DIVISOR[asset.quote_unit]
 
 
+def quote_divisor(asset: Asset) -> Decimal:
+    """What a price in the asset's quote unit is divided by to give an amount (§2, D-44)."""
+    return _QUOTE_DIVISOR[asset.quote_unit]
+
+
 class _DatedSeries:
     """Values by date with carry-forward of the last value on or before a day."""
+
+    # Set only on a stepping copy: the index of the next date not yet passed.
+    _pointer: int | None = None
+    _pointer_day: date | None = None
 
     def __init__(self, values: Mapping[date, Decimal]) -> None:
         for day, value in values.items():
@@ -56,10 +67,35 @@ class _DatedSeries:
         self._values = [values[day] for day in self._dates]
 
     def on_or_before(self, day: date) -> tuple[date, Decimal] | None:
-        index = bisect_right(self._dates, day)
+        stepping = self._pointer is not None
+        index = self._advance(day) if stepping else bisect_right(self._dates, day)
         if index == 0:
             return None
         return self._dates[index - 1], self._values[index - 1]
+
+    @property
+    def first_date(self) -> date | None:
+        return self._dates[0] if self._dates else None
+
+    def stepping(self) -> Self:
+        """A copy for days that never go back (the history series, §13): the same answers as
+        `on_or_before`, found by moving a pointer forward instead of a search. It shares the
+        values; a day before the previous one raises ValueError."""
+        view = copy.copy(self)
+        view._pointer = 0
+        view._pointer_day = None
+        return view
+
+    def _advance(self, day: date) -> int:
+        assert self._pointer is not None
+        if self._pointer_day is not None and day < self._pointer_day:
+            raise ValueError(f"a stepping series cannot go back to {day}")
+        self._pointer_day = day
+        index, dates = self._pointer, self._dates
+        while index < len(dates) and dates[index] <= day:
+            index += 1
+        self._pointer = index
+        return index
 
 
 def is_stale(last: date, day: date) -> bool:
@@ -107,6 +143,19 @@ def split_adjusted(
 class FxRates:
     def __init__(self, rates: Mapping[str, Mapping[date, Decimal]]) -> None:
         self._series = {currency: _DatedSeries(values) for currency, values in rates.items()}
+
+    def stepping(self) -> Self:
+        """A copy whose series step forward (`_DatedSeries.stepping`): for days that never go
+        back, with the same answers."""
+        view = copy.copy(self)
+        view._series = {currency: series.stepping() for currency, series in self._series.items()}
+        return view
+
+    def first_rate_date(self, currency: str) -> date | None:
+        """The date of the first rate given for `currency`; None for EUR (no rate is needed)
+        or when there is none."""
+        series = self._series.get(currency) if currency != FX_BASE else None
+        return series.first_date if series else None
 
     def rate(self, currency: str, day: date) -> Decimal | None:
         """Units of `currency` per 1 EUR, last available on or before `day`."""

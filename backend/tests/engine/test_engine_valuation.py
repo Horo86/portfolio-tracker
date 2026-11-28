@@ -1,7 +1,10 @@
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from factories import assets_by_id, bond, buy, d, deposit, etf, sell, split, stock_gbx
+from hypothesis import given
+from hypothesis import strategies as st
 
 from portfolio_tracker.engine.ledger import replay
 from portfolio_tracker.engine.model import SplitRatio
@@ -256,3 +259,45 @@ def test_split_adjusted_keeps_the_price_as_it_is_without_a_later_split() -> None
     assert split_adjusted(price, splits, M2) is price  # same day: not counted
     assert split_adjusted(price, [], M1) is price
     assert split_adjusted(price, splits, M1) == d("50.00000000")
+
+
+# Stepping lookups (the history series, §13) ------------------------------------------
+
+
+def test_a_stepping_series_answers_as_the_search_and_keeps_the_manual_days() -> None:
+    history = PriceHistory({TUE: d("10"), SAT: d("11")}, {SAT})
+    view = history.stepping()
+    for day in (MON, TUE, TUE, WED, SAT, SUN):
+        assert view.on_or_before(day) == history.on_or_before(day)
+    assert view.is_manual(SAT) and not view.is_manual(TUE)
+    assert history.on_or_before(MON) is None  # the original is untouched
+    with pytest.raises(ValueError):
+        view.on_or_before(MON)
+
+
+def test_stepping_rates_answer_as_the_rates_and_know_their_first_date() -> None:
+    fx = FxRates({"USD": {TUE: d("1.25"), SAT: d("1.30")}})
+    view = fx.stepping()
+    for day in (MON, TUE, WED, SUN):
+        assert view.rate("USD", day) == fx.rate("USD", day)
+        assert view.convert(d("13"), "USD", "EUR", day) == fx.convert(d("13"), "USD", "EUR", day)
+    assert fx.first_rate_date("USD") == TUE
+    assert fx.first_rate_date("EUR") is None and fx.first_rate_date("CHF") is None
+    assert fx.rate("USD", MON) is None  # the original is untouched by the view
+
+
+@given(
+    st.dictionaries(
+        st.dates(date(2026, 1, 1), date(2026, 3, 31)),
+        st.decimals(min_value="0.01", max_value="1000", places=2),
+        max_size=30,
+    ),
+    st.lists(st.dates(date(2025, 12, 1), date(2026, 4, 30)), max_size=40),
+)
+def test_a_stepping_series_equals_the_search_on_any_rising_days(
+    values: dict[date, Decimal], days: list[date]
+) -> None:
+    history = PriceHistory(values)
+    view = history.stepping()
+    for day in sorted(days):
+        assert view.on_or_before(day) == history.on_or_before(day)
