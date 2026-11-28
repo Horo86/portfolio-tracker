@@ -11,20 +11,35 @@ conversion that used a rate older than 5 days, with the date of that rate (§12,
 
 from datetime import date
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 from portfolio_tracker.api.deps import CurrentAuth, DbSession, Now
 from portfolio_tracker.api.routes.accounts import owned_account
+from portfolio_tracker.api.routes.assets import visible_asset
 from portfolio_tracker.api.schemas import DecimalStr
 from portfolio_tracker.engine.breakdown import IncomeAmounts
+from portfolio_tracker.engine.history import DateRange
 from portfolio_tracker.engine.ledger import Position
 from portfolio_tracker.engine.model import AssetType
 from portfolio_tracker.engine.portfolio import AggregatedPosition, PortfolioFigures
 from portfolio_tracker.engine.valuation import AccountValuation
+from portfolio_tracker.repositories.accounts import list_accounts
+from portfolio_tracker.services.history import (
+    MarketState,
+    PriceHistoryReport,
+    PriceRange,
+    ValueHistoryReport,
+    ValueRange,
+    account_value_history,
+    asset_price_history_report,
+    market_state,
+    portfolio_value_history,
+)
 from portfolio_tracker.services.reports import (
     AccountReport,
     BreakdownReport,
@@ -423,3 +438,265 @@ def portfolio_breakdown_route(auth: CurrentAuth, db: DbSession, at: Now) -> Brea
     """Allocation and income history of every account in the reporting currency, at the latest
     rates (D-153, §9, §13); an account without a rate is left out and the result is partial."""
     return _breakdown_out(portfolio_breakdown(db, auth.user, at.date()))
+
+
+# History (D-204, D-205): the value of a view over time and the price chart of a security ------
+
+
+class DateRangeOut(BaseModel):
+    """From `start` to `end`, both included."""
+
+    start: date
+    end: date
+
+
+def _ranges(ranges: tuple[DateRange, ...]) -> list[DateRangeOut]:
+    return [DateRangeOut(start=r.start, end=r.end) for r in ranges]
+
+
+class HistoryFields(BaseModel):
+    """Shared by both histories. `range_start`: the requested range's first day, null for MAX
+    (from the first transaction in view). `first_day`: the day of the first point, null when
+    there is none: the first day of the series for DAY, the first Sunday on or after it for
+    WEEK, the end of its month for MONTH (D-203 (2)). The valuation day is always the last
+    point. `history_pending`: past values may change at the next update; `history_unverified`:
+    how many securities' history could not be downloaded again because their price source is
+    off (D-205)."""
+
+    valuation_day: date
+    range: str
+    range_start: date | None
+    step: Literal["DAY", "WEEK", "MONTH"]
+    first_day: date | None
+    stale: list[DateRangeOut]  # sample days on which a provider close or a rate was stale
+    history_pending: bool
+    history_unverified: int
+
+
+class ValuePointOut(BaseModel):
+    """One sample day (Q4, D-203 (5)): the chart draws `securities` against `valued_cost`,
+    equal to `invested_capital` unless the point is partial; `cash` and `total` are not
+    charted."""
+
+    day: date
+    securities: DecimalStr
+    invested_capital: DecimalStr
+    valued_cost: DecimalStr
+    cash: DecimalStr
+    total: DecimalStr
+    partial: bool
+    stale: bool
+
+
+class ValueHistoryOut(HistoryFields):
+    currency: str  # the account's, or the reporting currency for the portfolio
+    start_currency: str | None  # its first rate moved the start (§12); null when it did not
+    points: list[ValuePointOut]
+    partial: bool
+    unavailable_currencies: list[str]  # needed, with no rate at all: left out (D-73)
+    estimated: list[UUID]  # the caller's securities valued by hand or at cost on some point
+
+
+class PricePointOut(BaseModel):
+    """A real price, in today's share units and the quote unit (D-201, D-203 (7))."""
+
+    day: date
+    price: DecimalStr
+    kind: Literal["PROVIDER", "MANUAL"]
+
+
+class SegmentOut(BaseModel):
+    """A straight line between two consecutive points, or the flat tail after the last one
+    (`flat`) up to the valuation day."""
+
+    start: date
+    end: date
+    style: Literal["SOLID", "DASHED"]
+    flat: bool
+
+
+class PriceDayOut(BaseModel):
+    """What the totals used on a sample day, and the average cost (null when nothing is held
+    or `pmc_unavailable`); `source` NONE: no price, valued at cost (D-46)."""
+
+    day: date
+    price: DecimalStr | None
+    price_day: date | None
+    source: Literal["PROVIDER", "MANUAL", "STALE", "NONE"]
+    pmc: DecimalStr | None
+
+
+class SplitRatioOut(BaseModel):
+    new: DecimalStr
+    old: DecimalStr
+
+
+class MarkerOut(BaseModel):
+    """A transaction of the security in view; never a point of the line. `price`: the unit
+    price in today's units, BUY and SELL only, when the account currency is the quote
+    currency."""
+
+    day: date
+    kind: Literal["BUY", "SELL", "INCOME", "SPLIT"]
+    account_id: UUID
+    transaction_id: UUID
+    price: DecimalStr | None
+    ratio: SplitRatioOut | None
+
+
+class PriceHistoryOut(HistoryFields):
+    asset_id: UUID
+    currency: str  # the security's quote currency
+    quote_unit: str  # prices and average cost are in this unit (bonds: % of nominal)
+    points: list[PricePointOut]
+    segments: list[SegmentOut]
+    days: list[PriceDayOut]
+    markers: list[MarkerOut]
+    pmc_unavailable: list[str]  # account currencies in view that are not the quote currency
+    adjusted_suspect: bool  # the detected note (Q6, D-203 (9))
+
+
+def _market(request: Request, db: Session) -> MarketState:
+    market_data = request.app.state.market_data
+    return market_state(db, market_data.on, market_data.registry.names)
+
+
+def _value_history_out(report: ValueHistoryReport) -> ValueHistoryOut:
+    h = report.history
+    return ValueHistoryOut(
+        valuation_day=h.valuation_day,
+        range=report.range,
+        range_start=report.range_start,
+        step=h.step.value,
+        first_day=h.points[0].day if h.points else None,
+        stale=_ranges(h.stale),
+        history_pending=report.flags.pending,
+        history_unverified=report.flags.unverified,
+        currency=h.currency,
+        start_currency=h.start_currency,
+        points=[
+            ValuePointOut(
+                day=p.day,
+                securities=p.securities,
+                invested_capital=p.invested_capital,
+                valued_cost=p.valued_cost,
+                cash=p.cash,
+                total=p.total,
+                partial=p.partial,
+                stale=p.stale,
+            )
+            for p in h.points
+        ],
+        partial=h.partial,
+        unavailable_currencies=list(h.unavailable_currencies),
+        estimated=list(h.estimated),
+    )
+
+
+def _price_history_out(report: PriceHistoryReport) -> PriceHistoryOut:
+    h, asset = report.history, report.asset
+    return PriceHistoryOut(
+        valuation_day=h.valuation_day,
+        range=report.range,
+        range_start=report.range_start,
+        step=h.step.value,
+        first_day=h.days[0].day if h.days else None,
+        stale=_ranges(h.stale),
+        history_pending=report.flags.pending,
+        history_unverified=report.flags.unverified,
+        asset_id=h.asset_id,
+        currency=asset.quote_currency,
+        quote_unit=asset.quote_unit,
+        points=[PricePointOut(day=p.day, price=p.price, kind=p.kind.value) for p in h.points],
+        segments=[
+            SegmentOut(start=s.start, end=s.end, style=s.style.value, flat=s.flat)
+            for s in h.segments
+        ],
+        days=[
+            PriceDayOut(
+                day=d.day, price=d.price, price_day=d.price_day, source=d.source.value, pmc=d.pmc
+            )
+            for d in h.days
+        ],
+        markers=[
+            MarkerOut(
+                day=m.day,
+                kind=m.kind.value,
+                account_id=m.account_id,
+                transaction_id=m.transaction_id,
+                price=m.price,
+                ratio=SplitRatioOut(new=m.ratio.new, old=m.ratio.old) if m.ratio else None,
+            )
+            for m in h.markers
+        ],
+        pmc_unavailable=list(h.pmc_unavailable),
+        adjusted_suspect=h.adjusted_suspect,
+    )
+
+
+ValueRangeQuery = Annotated[ValueRange, Query(alias="range")]
+PriceRangeQuery = Annotated[PriceRange, Query(alias="range")]
+
+
+@router.get("/portfolio/history")
+def portfolio_history_route(
+    auth: CurrentAuth, db: DbSession, request: Request, at: Now, range_: ValueRangeQuery = "1Y"
+) -> ValueHistoryOut:
+    """The securities of every account against their invested capital over the range, in
+    the reporting currency, each point at that day's rate (§9, §13, D-203, D-204)."""
+    report = portfolio_value_history(db, auth.user, at.date(), range_, _market(request, db))
+    return _value_history_out(report)
+
+
+@router.get("/accounts/{account_id}/history")
+def account_history_route(
+    account_id: UUID,
+    auth: CurrentAuth,
+    db: DbSession,
+    request: Request,
+    at: Now,
+    range_: ValueRangeQuery = "1Y",
+) -> ValueHistoryOut:
+    """One account's securities against their invested capital, in its currency (D-204)."""
+    account = owned_account(db, auth, account_id)
+    market = _market(request, db)
+    report = account_value_history(db, auth.user.id, account, at.date(), range_, market)
+    return _value_history_out(report)
+
+
+@router.get("/portfolio/assets/{asset_id}/history")
+def portfolio_asset_history_route(
+    asset_id: UUID,
+    auth: CurrentAuth,
+    db: DbSession,
+    request: Request,
+    at: Now,
+    range_: PriceRangeQuery = "1Y",
+) -> PriceHistoryOut:
+    """A security's price over every account, with the average cost and the trades (D-204)."""
+    asset = visible_asset(db, auth, asset_id)
+    rows = list_accounts(db, auth.user.id)
+    market = _market(request, db)
+    report = asset_price_history_report(db, auth.user.id, rows, asset, at.date(), range_, market)
+    return _price_history_out(report)
+
+
+@router.get("/accounts/{account_id}/assets/{asset_id}/history")
+def account_asset_history_route(
+    account_id: UUID,
+    asset_id: UUID,
+    auth: CurrentAuth,
+    db: DbSession,
+    request: Request,
+    at: Now,
+    range_: PriceRangeQuery = "1Y",
+) -> PriceHistoryOut:
+    """A security's price in one account (D-204); 200 with nothing in it when the account
+    holds no transaction of it."""
+    account = owned_account(db, auth, account_id)
+    asset = visible_asset(db, auth, asset_id)
+    market = _market(request, db)
+    report = asset_price_history_report(
+        db, auth.user.id, [account], asset, at.date(), range_, market
+    )
+    return _price_history_out(report)

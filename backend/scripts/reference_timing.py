@@ -17,6 +17,10 @@ Cold is the dashboard of all accounts as the first request after the login, righ
 server (in process: the app) starts; the operating system's file cache stays warm. Every other
 figure is the median, 90th percentile and maximum of
 `--runs` runs, after two that are left out.
+
+The history routes (D-204) are timed one by one: every value range for all accounts and for
+the largest account, and every price range of one holding's chart (the security it also uses
+to time a change), each against `HISTORY`.
 """
 
 import argparse
@@ -45,6 +49,10 @@ WARM_UP = 2
 PAGE = 50  # the list's page size (D-141)
 # D-154 (6): warm median limits in seconds; the dashboard's cold limit is 2 s.
 DASHBOARD, CHANGE, SCREEN, COLD = 1.5, 2.0, 1.0, 2.0
+# D-204: each history route, warm median (the requirement's 2 s; the conclusion is H3's).
+HISTORY = 2.0
+VALUE_RANGES = ("1M", "6M", "1Y", "3Y", "5Y", "MAX")
+PRICE_RANGES = ("6M", "1Y", "MAX")
 
 
 class Refused(Exception):
@@ -201,6 +209,14 @@ def measure(timer: Timer) -> None:
     first_page = f"/transactions?limit={PAGE}&offset=0"
     timer.repeat("transactions, first page", lambda: timer.call("GET", first_page), SCREEN)
     timer.repeat("accounts (GET /accounts)", lambda: timer.call("GET", "/accounts"), SCREEN)
+    views = (("all accounts", "/portfolio"), ("largest account", f"/accounts/{largest['id']}"))
+    for view, prefix in views:
+        for name in VALUE_RANGES:
+            path = f"{prefix}/history?range={name}"
+            timer.repeat(f"history, {view}, {name}", lambda p=path: timer.call("GET", p), HISTORY)
+    for name in PRICE_RANGES:
+        path = f"/portfolio/assets/{asset['asset_id']}/history?range={name}"
+        timer.repeat(f"price chart, {name}", lambda p=path: timer.call("GET", p), HISTORY)
 
 
 def runs(value: str) -> int:
