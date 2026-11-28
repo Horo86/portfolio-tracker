@@ -272,14 +272,6 @@ def _value(
             in_view[0], engine_assets, histories, rates, start=start, valuation_day=day
         )
 
-    def run_empty() -> ValueHistory:
-        none = FxRates({})
-        if reporting:
-            return portfolio_history(
-                in_view, {}, {}, none, currency, start=start, valuation_day=day
-            )
-        return account_history(in_view[0], {}, {}, none, start=start, valuation_day=day)
-
     first_tx = min((tx.trade_date for a in in_view for tx in a.transactions), default=None)
     if first_tx is None:  # nothing in view: the engine answers with no point, nothing to read
         history = (
