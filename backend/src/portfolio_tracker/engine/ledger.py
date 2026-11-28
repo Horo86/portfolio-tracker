@@ -135,31 +135,78 @@ class Ledger:
     last_date: date | None = None  # date of the last replayed transaction
 
 
+class Replayer:
+    """One account's ledger replayed forward in deterministic order (§4), day by day.
+
+    `advance_to(day)` applies every transaction up to and including `day` and returns the
+    ledger exactly as `replay(transactions, as_of=day)` would: `replay` itself is one call of
+    it, so both share one code path. The history series (§13) calls it once per sample day,
+    with days that never go back, so a whole series costs one replay.
+    """
+
+    def __init__(self, transactions: Iterable[Transaction]) -> None:
+        self._ordered = replay_order(transactions)
+        self._next = 0
+        self._positions: dict[UUID, Position] = {}
+        self._warnings: list[LedgerWarning] = []
+        self._cash = ZERO
+        self._cash_warned = False
+        self._current_day: date | None = None
+        self._done = False
+        self._last_asked: date | None = None
+
+    @property
+    def first_date(self) -> date | None:
+        """The date of the first transaction in replay order; None when there is none."""
+        return self._ordered[0].trade_date if self._ordered else None
+
+    def advance_to(self, day: date | None) -> Ledger:
+        """Apply the transactions up to and including `day` (None: all of them) and return
+        the ledger. `day` must not be before the previous call's, and nothing may follow a
+        call with None."""
+        if self._done or (
+            day is not None and self._last_asked is not None and day < self._last_asked
+        ):
+            raise ValueError(f"cannot step back to {day}")
+        self._last_asked = day
+        self._done = day is None
+        ordered = self._ordered
+        with engine_context():
+            while self._next < len(ordered):
+                tx = ordered[self._next]
+                if day is not None and tx.trade_date > day:
+                    break
+                if self._current_day is not None and tx.trade_date != self._current_day:
+                    self._cash_warned = _check_cash(
+                        self._cash, self._current_day, self._cash_warned, self._warnings
+                    )
+                self._current_day = tx.trade_date
+                if tx.asset_id is not None:
+                    pos = self._positions.get(tx.asset_id) or Position(tx.asset_id)
+                    self._positions[tx.asset_id] = _apply(tx, pos, self._warnings)
+                self._cash += _cash_effect(tx)
+                self._next += 1
+
+            # The end-of-day check of the last day replayed. Its day is complete (any later
+            # transaction is on a later day), and the state keeps the outcome, so the check at
+            # the next day change finds the warning already given and adds none.
+            if self._current_day is not None:
+                self._cash_warned = _check_cash(
+                    self._cash, self._current_day, self._cash_warned, self._warnings
+                )
+
+        return Ledger(
+            MappingProxyType(dict(self._positions)),  # positions are immutable: a shallow copy
+            self._cash,
+            tuple(self._warnings),
+            day,
+            self._current_day,
+        )
+
+
 def replay(transactions: Iterable[Transaction], *, as_of: date | None = None) -> Ledger:
     """Replay in deterministic order (§4), optionally only up to and including `as_of`."""
-    positions: dict[UUID, Position] = {}
-    warnings: list[LedgerWarning] = []
-    cash = ZERO
-    cash_warned = False
-    current_day: date | None = None
-
-    with engine_context():
-        for tx in replay_order(transactions):
-            if as_of is not None and tx.trade_date > as_of:
-                break
-            if current_day is not None and tx.trade_date != current_day:
-                cash_warned = _check_cash(cash, current_day, cash_warned, warnings)
-            current_day = tx.trade_date
-
-            if tx.asset_id is not None:
-                pos = positions.get(tx.asset_id) or Position(tx.asset_id)
-                positions[tx.asset_id] = _apply(tx, pos, warnings)
-            cash += _cash_effect(tx)
-
-        if current_day is not None:
-            _check_cash(cash, current_day, cash_warned, warnings)
-
-    return Ledger(MappingProxyType(positions), cash, tuple(warnings), as_of, current_day)
+    return Replayer(transactions).advance_to(as_of)
 
 
 def future_dated(transactions: Iterable[Transaction], today: date) -> tuple[LedgerWarning, ...]:

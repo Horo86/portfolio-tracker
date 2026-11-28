@@ -173,7 +173,25 @@ Cash balance at a date = Σ cash effects (§2) of transactions up to and includi
 - Allocations (current): by asset (share of market value), by asset type, by quote currency (cash counts in its account currency). Geographic allocation is V2. A security counts at its value, or at its cost when valued at cost (§12); a part without a rate is left out and makes the allocation partial. Cash is its own category in the allocation by type. A currency whose cash is negative is left out of the shares and reported apart. Share = value ÷ the sum of the counted parts, 8 decimals half-even (§0).
 - Income by month and by year (D-153): dividends and coupons only (gross, taxes, net), by the month of their date; each account's month is converted at the latest rate (§9). Accrued interest and the taxes of a bond purchase are not in it: they stay in total income (§6).
 - Best/worst performers: ranked by unrealized % on open positions with a price (none valued at cost, none with a missing rate).
-- Historical value series: for each day, Σ (value of each position that day × FX that day) + cash that day, where the value of a position is quantity × price that day (§2 quote units), or its cost basis that day when there is no price on or before that day (§12).
+
+### Historical value series (D-203, from 1.2.0)
+
+The engine computes the series on request (`engine/history.py`); nothing is stored (D-84). Every point is a real valuation of its day with the rules above: the ledger replayed up to and including that day (§4), the price and the rate on or before that day (carried forward, never averaged or interpolated), each position valued as in the summary (§5, §12), each account converted at that day's rate for the portfolio (§9).
+
+- **Sampling.** From the start to the valuation day, both by calendar: every day when the span is at most one year (at most 367 points); the Sunday that ends each week up to five years (at most 262); the last day of each month beyond (12 a year + 1). The valuation day is always the last point, once.
+- **Start.** The latest of: the range's first day (none for "from the start"), the first transaction in scope, and the first rate of every currency a conversion in scope needs (a quote currency to its account currency, an account currency to the reporting currency, when they differ; EUR needs no rate). A currency with no rate at all does not move the start: its positions or its accounts are left out of every point, as in the summary (D-64, D-73), and the series is partial and names it.
+- **Splits on past days (§8).** Provider closes are in today's share units (D-201). On a day before a split recorded in the account, a position priced by a provider close is valued with the quantity held then multiplied by **F** = Π new / Π old of that account's splits dated after the day (rounded once to 8 decimals, §0). A manual price is converted from its own day's units up to the day valued (D-202). On the valuation day F = 1, so the last point equals the summary.
+- **What the dashboard draws (Q4).** The value of the securities, without cash, against the cost of the positions counted in it (`valued_cost`: the invested capital, less the cost of the positions that could not be valued on a partial point). The distance between the two lines is the unrealized gain. Each point also carries the invested capital, the cash and the total, which the chart does not show.
+- **Stale and estimated.** A point is **stale** when a provider close of an open position, or a rate it used, is more than 5 days old on that day (§12, D-120). Consecutive stale points form the stale ranges of the notice. A position valued with a manual price or at cost is **estimated**, never stale.
+- **The price chart of a security** is in today's share units: provider closes as stored, a manual price converted across the account's later splits (D-202). For several accounts, a manual price is converted with the splits of the first account in view that holds the security that day, as the holdings list takes its price (D-202 (4)).
+  - **Real points** are the prices on or before each sample day (every price when every day is sampled), with their kind: provider or manual. A price from before the range is the first point, at its own date.
+  - **Segments** are straight lines between consecutive real points: solid only between two provider closes with no stale sample day between them, dashed otherwise. After the last real point, a flat dashed line runs to the valuation day only when that point is a manual price or is stale on the valuation day. There is no line before the first price: those days are valued at cost (D-46).
+  - **On each sample day** the chart also gives the price the totals used, with its date and its source: provider, manual, stale (a provider close more than 5 days old) or none (valued at cost).
+  - **Average cost** = cost basis ÷ (quantity × F) in the quote unit, summed over the accounts in view, only when every one of them holds the security in its quote currency.
+  - **Trades** are markers only (purchase, sale, dividend or coupon, split), at their unit price ÷ F when the account currency is the quote currency. They never shape the line.
+  - **Detected note.** Only for stocks and ETFs quoted in the account currency's own unit (never a bond, never pence: `units.compatible` with factor 1), on the trade days that have a provider close of that day (never a manual or carried price). The note shows when a unit price ÷ F is more than 25 % from the close on at least two trade days, or more than 40 % on one. It suggests an adjustment the app does not know (a spin-off, for example) or a split that was not recorded (D-201 (8)).
+
+Examples E14 (through the history engine), E15 and E16.
 
 ## 14. Performance metrics (V1)
 
@@ -245,6 +263,23 @@ D holds cash in a currency without a rate: the portfolio and the breakdown are *
 Valued on 30 Apr: the manual price is dated before the split, so the price used is 120.00 × 1 / 2 = **60.00** and the value 20 × 60.00 = **1200.00**; unrealized 1200.00 − 1000.00 = **+200.00** (+20.00%). The price keeps its date: "price not updated since 31 Mar" (stale, §12). Before this rule the value was 20 × 120.00 = 2400.00, wrong by the ratio.
 Split 3:1 on 20 May → 60 shares. Valued on 31 May: 120.00 × (1 × 1) / (2 × 3) = **20.00**, value 60 × 20.00 = **1200.00** (unchanged, as a split changes no value).
 A manual price **21.00** entered on 25 May, after both splits, is the newest price and is not divided: value on 31 May 60 × 21.00 = **1260.00**. A manual price dated on a split day is not divided by that day's split: 50.00 entered on 15 Apr gives 20 × 50.00 = 1000.00 on 30 Apr, and 50.00 × 1 / 3 = 16.66666667 (§0) on 31 May, value 60 × 16.66666667 = 1000.0000002 → **1000.00000020** (1000.00).
+
+**E15 — A split on the value series and the price chart (§13, D-203).** Account EUR, an ETF with provider closes in today's share units. BUY 10 @ 100.00 on 2 Mar 2026, gross 1000.00. Split 2:1 on 1 Jun → 20 shares. Stored closes: 50.00 on 2 Mar, 52.00 on 29 May, 52.50 on 1 Jun, 55.00 on 30 Jun; valuation day 30 Jun.
+Value on 2 Mar: the quantity held then in today's units, 10 × 2/1 = 20, × 50.00 = **1000.00** (without F: 500.00, wrong by the ratio). On 29 May 20 × 52.00 = **1040.00**; on 1 Jun (the split applies first, F = 1) 20 × 52.50 = **1050.00**; on 30 Jun **1100.00**, the summary's figure. Invested capital 1000.00 on every point.
+Price chart: the line is the stored closes; average cost 1000.00 ÷ (10 × 2) = **50.00** before the split and 1000.00 ÷ 20 = **50.00** after it; the purchase marker at 100.00 ÷ 2 = **50.00**; no detected note (0 % from the close).
+A reverse split 2:3 instead: BUY 10, gross 300.00, close 45.00 in today's units. The quantity in today's units 10 × 2/3 = **6.66666667** (§0), value **300.00000015** (300.00), average cost 300.00 ÷ 6.66666667 = **44.99999998** (45.00).
+
+**E16 — FX day by day (§9, §13).** Reporting currency EUR; a USD account: DEPOSIT 1100.00 and BUY 10 of a USD ETF, gross 1000.00, on 5 Jan 2026. Closes 100.00 (5 Jan), 101.00 (7 Jan), 102.00 (8 Jan), 104.00 (14 and 15 Jan). EUR/USD: first rate 1.25 on 7 Jan, 1.20 on 8 Jan, 1.30 on 15 Jan. Range from 1 Jan, valuation day 15 Jan.
+The series starts on **7 Jan**, the first day with a USD rate (note: "the first day with an exchange rate for USD"). Securities, cash and invested capital:
+
+| Day | Rate | Securities | Cash | Invested |
+|---|---|---|---|---|
+| 7 Jan | 1.25 | 1010.00 / 1.25 = **808.00** | 80.00 | 800.00 |
+| 8 Jan | 1.20 | 1020.00 / 1.20 = **850.00** | 83.33333333 | 833.33333333 |
+| 14 Jan | 1.20 (of 8 Jan, 6 days old: **stale**) | 1040.00 / 1.20 = **866.66666667** | 83.33333333 | 833.33333333 |
+| 15 Jan | 1.30 | 1040.00 / 1.30 = **800.00** | 76.92307692 | 769.23076923 |
+
+The stale range is 14 Jan to 14 Jan. From 9 to 13 Jan the rate of 8 Jan is 1 to 5 days old: not stale. The account's own series, in USD, needs no rate and starts on 5 Jan (1000.00).
 
 ## 17. Open items (to define when the related feature is built)
 
