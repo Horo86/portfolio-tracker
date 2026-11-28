@@ -3,26 +3,33 @@ it refuses a real folder, its app reaches only the invented fakes, an ISIN witho
 links to `OK` with the real clock, and a gated one stays `PENDING` until its gate file
 exists."""
 
+import json
 import time
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from e2e_market_server import (
+    HISTORY_ISIN,
+    HISTORY_SYMBOL,
+    HOLE_WEEKDAYS,
     STOCK_ISIN,
     TEXT_SYMBOL,
     WORLD_ISIN,
     FakeMarket,
     Refused,
     build_app,
+    history_close,
+    history_weekdays,
+    hole_weekdays,
     main,
     recent_weekdays,
     settings_from_environment,
 )
 from fastapi.testclient import TestClient
 from helpers import CSRF, create_admin, fake_isin
-from marketdata.fakes import FakeTransport
+from marketdata.fakes import FakeRequest, FakeTransport
 from test_api_reports import post
 
 from portfolio_tracker.engine.model import QuoteUnit
@@ -150,3 +157,45 @@ def test_a_gated_isin_is_pending_until_its_gate_file_exists(
         "101.75",
         last_close_day(),
     )
+
+
+def chart(market: FakeMarket, params: dict[str, str]) -> tuple[list[date], list[float]]:
+    """The days (UTC) and closes the fake chart of the long series answers for `params`."""
+    request = FakeRequest(
+        url=f"https://query2.finance.yahoo.com/v8/finance/chart/{HISTORY_SYMBOL}",
+        params=params, timeout=1.0, headers={}, max_bytes=10**7,
+    )  # fmt: skip
+    result = json.loads(market(request).body)["chart"]["result"][0]
+    days = [datetime.fromtimestamp(t, UTC).date() for t in result["timestamp"]]
+    return days, result["indicators"]["quote"][0]["close"]
+
+
+def epoch(day: date) -> str:
+    return str(int(datetime(day.year, day.month, day.day, tzinfo=UTC).timestamp()))
+
+
+def test_the_long_series_answers_the_window_with_its_hole(market: FakeMarket) -> None:
+    """D-206: every weekday of the window from six years ago to yesterday, the hole left out,
+    the same close for the same day in every answer; the candidate check gets a month."""
+    today = datetime.now(UTC).date()
+    whole, closes = chart(market, {"interval": "1d", "period1": epoch(today - timedelta(7300)),
+                                   "period2": epoch(today + timedelta(2))})  # fmt: skip
+    assert whole == history_weekdays(today) and whole[-1] == recent_weekdays(today)[-1]
+    assert 1500 < len(whole) < 1600
+    hole = hole_weekdays(today)
+    assert len(hole) == HOLE_WEEKDAYS and not set(hole) & set(whole)
+    assert (hole[-1] - hole[0]).days > 5  # longer than the stale limit (D-120)
+    tail, tail_closes = chart(market, {"interval": "1d", "period1": epoch(whole[-15]),
+                                       "period2": epoch(today)})  # fmt: skip
+    assert tail == whole[-15:] and tail_closes == closes[-15:]
+    month, _ = chart(market, {"range": "1mo", "interval": "1d"})
+    assert month == [d for d in whole if d >= today - timedelta(31)]
+    assert closes[0] == history_close(whole[0]) and all(c > 0 for c in closes)
+
+
+def test_the_long_series_links_and_stores_its_closes(client: TestClient) -> None:
+    asset = holding(client, HISTORY_ISIN, "Example Market History")
+    row = priced(client, asset)
+    last = recent_weekdays(datetime.now(UTC).date())[-1]
+    assert (row["price_status"], row["price_date"]) == ("OK", last.isoformat())
+    assert float(row["price"]) == history_close(last)

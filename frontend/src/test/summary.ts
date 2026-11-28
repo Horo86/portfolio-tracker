@@ -1,4 +1,5 @@
 import type { Breakdown, Figures, PortfolioSummary } from "../api/types";
+import { historyRoutes } from "./history";
 
 // Summary figures of an invented view with nothing in it, for the unit tests.
 export const ZERO_FIGURES: Figures = {
@@ -68,5 +69,7 @@ export function emptyDashboard(accountIds: string[]) {
     routes[`GET /api/v1/accounts/${id}/positions?include_closed=true`] = { body: [] };
     routes[`GET /api/v1/accounts/${id}/breakdown`] = { body: EMPTY_BREAKDOWN };
   }
-  return routes;
+  // The history card (D-206), asked once the figures are there: nothing in it either.
+  const views = ["/portfolio", ...accountIds.map((id) => `/accounts/${id}`)];
+  return { ...routes, ...historyRoutes(views, { points: [], first_day: null }) };
 }

@@ -6,7 +6,14 @@ import { applyTheme, useShownTheme, watchSystem } from "../theme";
 
 // The real wrapper (the other tests draw a stand-in, test/setup.ts), over a fake ECharts.
 vi.unmock("./Chart");
-const fake = { setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn() };
+type Handler = (event: unknown) => void;
+const handlers = new Map<string, Handler>();
+const fake = {
+  setOption: vi.fn(),
+  resize: vi.fn(),
+  dispose: vi.fn(),
+  on: vi.fn((name: string, handler: Handler) => handlers.set(name, handler)),
+};
 const init = vi.fn<(...args: unknown[]) => typeof fake>(() => fake);
 vi.mock("./echarts", () => ({ init: (...args: unknown[]) => init(...args) }));
 
@@ -80,6 +87,48 @@ describe("Chart (the ECharts wrapper)", () => {
     expect(element).toHaveAttribute("data-theme", "scuro");
     expect(fake.setOption).toHaveBeenCalledTimes(2);
     stop();
+  });
+
+  it("passes the axis pointer's point and its leaving to onPointer (D-206)", () => {
+    const onPointer = vi.fn();
+    render(<Chart build={() => ({})} className="history-chart" onPointer={onPointer} />);
+    const update = handlers.get("updateAxisPointer") as Handler;
+    update({ axesInfo: [{ axisDim: "x", value: 14 }] });
+    update({ axesInfo: [] });
+    expect(onPointer.mock.calls).toEqual([[14], [null]]);
+  });
+
+  it("builds with the chart's width, in steps of 16 px", () => {
+    const build = vi.fn((_theme: object, _animation: boolean, width: number) => ({ width }));
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(389);
+    render(<Chart build={build} className="history-chart" />);
+    expect(build).toHaveBeenCalledTimes(1); // once, with its width: never at 0 first
+    expect(build.mock.calls[0][2]).toBe(384);
+    width.mockRestore();
+  });
+
+  it("does not animate a redraw for a new width alone", () => {
+    let observed: () => void = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          observed = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const build = vi.fn((_theme: object, animation: boolean, width: number) => ({ animation, width }));
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+    const { rerender } = render(<Chart build={build} theme="moderno" className="history-chart" />);
+    expect(build.mock.calls.at(-1)?.slice(1)).toEqual([true, 800]);
+    width.mockReturnValue(784); // a scrollbar appeared
+    act(() => observed());
+    expect(build.mock.calls.at(-1)?.slice(1)).toEqual([false, 784]);
+    rerender(<Chart build={build} theme="scuro" className="history-chart" />); // a new theme
+    expect(build.mock.calls.at(-1)?.slice(1)).toEqual([true, 784]);
+    width.mockRestore();
   });
 
   it("draws nothing without the theme's colors, rather than an invisible chart", () => {

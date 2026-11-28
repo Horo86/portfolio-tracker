@@ -5,6 +5,8 @@ import { ApiError } from "../api/client";
 import { errorText, issueText, KNOWN_ERROR_CODES, KNOWN_ISSUE_CODES } from "../errors";
 import i18n from "../i18n";
 import en from "./en.json";
+import historyEn from "./history.en.json";
+import historyIt from "./history.it.json";
 import it_ from "./it.json";
 import securityEn from "./securitySettings.en.json";
 import securityIt from "./securitySettings.it.json";
@@ -40,12 +42,29 @@ describe("translation files", () => {
     }
   });
 
+  it("have the same keys in Italian and English for the history card too (D-206)", () => {
+    expect(keys(historyIt).sort()).toEqual(keys(historyEn).sort());
+    expect(Object.keys(historyEn)).toEqual(["history"]);
+    expect(keys(en).some((key) => key.startsWith("history."))).toBe(false);
+    // A stale stretch of one day has its own text in both languages, beside "from … to …".
+    for (const file of [historyIt, historyEn]) {
+      expect(file.history.notes.staleOneDay).toContain("{{day}}");
+      expect(file.history.notes.stale).toContain("{{from}}");
+    }
+    for (const key of keys(historyIt)) {
+      const value = key.split(".").reduce<unknown>((node, part) => (node as never)[part], historyIt);
+      expect(value, key).not.toMatch(/liquidit|manual/i); // "cassa", "a mano"
+    }
+  });
+
   it("have no empty text", () => {
     const files = [
       ["it", it_],
       ["en", en],
       ["twoFactor.it", twoFactorIt],
       ["twoFactor.en", twoFactorEn],
+      ["history.it", historyIt],
+      ["history.en", historyEn],
     ] as const;
     for (const [name, file] of files) {
       for (const key of keys(file)) {

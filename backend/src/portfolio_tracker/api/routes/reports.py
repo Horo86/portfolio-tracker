@@ -475,13 +475,14 @@ class HistoryFields(BaseModel):
 
 class ValuePointOut(BaseModel):
     """One sample day (Q4, D-203 (5)): the chart draws `securities` against `valued_cost`,
-    equal to `invested_capital` unless the point is partial; `cash` and `total` are not
-    charted."""
+    equal to `invested_capital` unless the point is partial; `unrealized` is the gap between
+    them (D-206), shown beside them; `cash` and `total` are not charted."""
 
     day: date
     securities: DecimalStr
     invested_capital: DecimalStr
     valued_cost: DecimalStr
+    unrealized: DecimalStr
     cash: DecimalStr
     total: DecimalStr
     partial: bool
@@ -580,6 +581,7 @@ def _value_history_out(report: ValueHistoryReport) -> ValueHistoryOut:
                 securities=p.securities,
                 invested_capital=p.invested_capital,
                 valued_cost=p.valued_cost,
+                unrealized=p.unrealized,
                 cash=p.cash,
                 total=p.total,
                 partial=p.partial,

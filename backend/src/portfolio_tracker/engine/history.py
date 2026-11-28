@@ -227,6 +227,13 @@ class ValuePoint:
         with engine_context():
             return self.securities + self.cash
 
+    @property
+    def unrealized(self) -> Decimal:
+        """The gap between the two lines (D-206): the unrealized gain of that day, on the cost
+        of the positions counted (`valued_cost`), as the summary's `unrealized` (D-64)."""
+        with engine_context():
+            return self.securities - self.valued_cost
+
 
 @dataclass(frozen=True, slots=True)
 class ValueHistory:

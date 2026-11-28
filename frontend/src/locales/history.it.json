@@ -1,0 +1,44 @@
+{
+  "history": {
+    "heading": "Andamento nel tempo",
+    "securities": "Valore dei titoli",
+    "invested": "Capitale investito",
+    "difference": "Differenza",
+    "period": "Periodo",
+    "ranges": {
+      "1M": "1M",
+      "6M": "6M",
+      "1Y": "1A",
+      "3Y": "3A",
+      "5Y": "5A",
+      "MAX": "Tutto"
+    },
+    "step": {
+      "WEEK": "Un punto per settimana (la domenica), dal {{day}}.",
+      "MONTH": "Un punto per mese (l'ultimo giorno), dal {{day}}."
+    },
+    "staleDay": "prezzi o cambi non aggiornati",
+    "summary": "Dal {{from}} al {{to}} il valore dei titoli è passato da {{securitiesFrom}} a {{securitiesTo}} e il capitale investito da {{investedFrom}} a {{investedTo}}.",
+    "summaryOne": "Il {{day}} il valore dei titoli era {{securities}} e il capitale investito {{invested}}.",
+    "table": {
+      "show": "Mostra i dati in tabella",
+      "caption": "Valore dei titoli e capitale investito",
+      "day": "Giorno",
+      "staleLegend": "• = quel giorno alcuni prezzi o cambi non erano aggiornati."
+    },
+    "notes": {
+      "stale": "Dal {{from}} al {{to}} alcuni prezzi o cambi non erano aggiornati (app spenta o fonte che non rispondeva): quei giorni usano l'ultimo valore disponibile, che il prossimo aggiornamento sostituisce.",
+      "staleOneDay": "Il {{day}} alcuni prezzi o cambi non erano aggiornati (app spenta o fonte che non rispondeva): quel giorno usa l'ultimo valore disponibile, che il prossimo aggiornamento sostituisce.",
+      "staleMore_one": "E un altro periodo, segnato • nella tabella.",
+      "staleMore_other": "E altri {{count}} periodi, segnati • nella tabella.",
+      "estimated_one": "1 titolo valutato con prezzi a mano o al costo in questo periodo",
+      "estimated_other": "{{count}} titoli valutati con prezzi a mano o al costo in questo periodo",
+      "fxStart": "Il grafico parte dal {{day}}, il primo giorno con un cambio per {{currency}}.",
+      "unavailable": "Senza i conti in {{currency}}: non c'è un cambio. Il grafico è parziale.",
+      "onePoint": "Serve almeno un altro giorno per disegnare il grafico.",
+      "pending": "Lo storico dei prezzi è in aggiornamento: i valori passati possono cambiare al prossimo aggiornamento.",
+      "unverified_one": "Lo storico di 1 titolo non è stato riscaricato perché la sua fonte prezzi è spenta: prima di un frazionamento i valori passati possono essere sbagliati.",
+      "unverified_other": "Lo storico di {{count}} titoli non è stato riscaricato perché la loro fonte prezzi è spenta: prima di un frazionamento i valori passati possono essere sbagliati."
+    }
+  }
+}

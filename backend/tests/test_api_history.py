@@ -131,6 +131,7 @@ def test_the_last_point_is_the_summary(client: TestClient, account, world, name)
         assert dec(last["securities"]) == dec(figures["securities_value"]), path
         assert dec(last["invested_capital"]) == dec(figures["invested_capital"]), path
         assert dec(last["valued_cost"]) == dec(figures["valued_cost"]), path
+        assert dec(last["unrealized"]) == dec(figures["unrealized"]), path
         assert body["currency"] == figures["currency"] and body["range"] == name
     portfolio = history(client, "/portfolio/history", range=name)
     assert set(portfolio["estimated"]) == {world["by_hand"]["id"], world["at_cost"]["id"]}

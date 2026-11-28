@@ -94,6 +94,29 @@ test("the dashboard's charts redraw in dark when the device switches", async ({ 
   await expect(slice).toHaveAttribute("fill", new RegExp(`^${chart1}$`, "i"));
 });
 
+test("the history line redraws in dark when the device switches (D-206)", async ({ page }) => {
+  await logIn(page, DEMO);
+  // The securities line: the thicker of the two, in --chart-1.
+  const line = page.locator(".history-chart svg path[stroke-width='2.5']").first();
+  await expect(line).toBeVisible();
+  const light = (await line.getAttribute("stroke"))?.toLowerCase();
+  expect(light).not.toBe("#818cf8");
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "scuro");
+  await expect(line).toHaveAttribute("stroke", /^#818cf8$/i);
+  // The invested capital: thinner (1.5 px), in dark --chart-2.
+  const chart2 = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue("--chart-2").trim(),
+  );
+  const invested = await page
+    .locator(".history-chart svg path[fill='none']")
+    .evaluateAll((paths) =>
+      paths.map((path) => [path.getAttribute("stroke")?.toLowerCase(), path.getAttribute("stroke-width")]),
+    );
+  expect(invested).toContainEqual([chart2.toLowerCase(), "1.5"]);
+});
+
 // After an update a tab may ask for a language chunk that is no longer on the server.
 const ITALIAN_TEXTS = /\/assets\/it-[\w-]+\.js$/;
 

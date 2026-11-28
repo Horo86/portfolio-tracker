@@ -32,6 +32,8 @@ import { staleFxTexts } from "./Holdings";
 
 // The charts and their library come in a lazy chunk of their own (D-138), after the figures.
 const LazyChart = lazy(() => import("../charts/Chart"));
+// The history card, its texts and its builders too (D-206): asked only with the figures.
+const LazyHistoryCard = lazy(() => import("../components/HistoryCard"));
 
 /** A chart in the theme on screen (dark included, followed live, D-176); nothing while its
  * chunk loads: the table beside it is there. */
@@ -46,8 +48,8 @@ function DrawnChart(props: Omit<ChartProps, "theme">) {
   );
 }
 
-/** Mockup 01 without "Andamento nel tempo" (slice 7) and, until the charts come, with the
- * allocation and the income as tables (D-153). */
+/** Mockup 01: the figures, "Andamento nel tempo" (D-206) and the allocation and the income,
+ * each beside its table (D-153). */
 export default function Dashboard() {
   const { t } = useTranslation();
   const me = useMe().data;
@@ -242,6 +244,14 @@ function ViewFigures(props: ViewFiguresProps) {
         </section>
       </div>
 
+      {/* After the figures, in a chunk of its own; while it loads, a box of its own height. A
+          card that cannot load shows nothing: the figures stay. */}
+      <ChartGuard>
+        <Suspense fallback={<HistorySkeleton />}>
+          <LazyHistoryCard account={account} search={search} />
+        </Suspense>
+      </ChartGuard>
+
       <div className="dashboard-columns">
         <GainsCard
           gains={figures}
@@ -273,6 +283,20 @@ function ViewFigures(props: ViewFiguresProps) {
         </section>
       </div>
     </>
+  );
+}
+
+/** The history card's room while its chunk and texts load (D-206): no text of its own yet,
+ * the same height as the card being asked, so the cards below do not move. */
+function HistorySkeleton() {
+  return (
+    <section className="card history-card history-skeleton" aria-hidden="true">
+      <div className="history-head">
+        <div className="history-skeleton-title" />
+      </div>
+      <div className="history-readout" />
+      <div className="history-chart-box history-chart-placeholder" />
+    </section>
   );
 }
 

@@ -14,6 +14,11 @@ so no call leaves the machine):
   `TEXT_SYMBOL` listing, without ISIN (D-128).
 - Yahoo charts: closes on the `CLOSE_DAYS` weekdays before today, so linking ends `OK` with
   the real clock (a listing needs a recent close, D-136).
+- `HISTORY_ISIN` → one EUR listing, `HISTORY_SYMBOL`, whose chart is a long invented series
+  for the history charts (D-206): a close on every weekday of the asked window from
+  `HISTORY_YEARS` years before today to the last weekday before today, from a fixed formula
+  of the day (so every answer agrees with the stored days and no rebase happens, D-201),
+  except a hole of `HOLE_WEEKDAYS` weekdays about three months ago: a stale stretch.
 - OpenFIGI knows nothing; Frankfurter has no rates.
 
 The gate: the background job's chart calls for a symbol in `GATED` wait until a file
@@ -29,9 +34,11 @@ else queued waits behind it).
 """
 
 import json
+import math
 import sys
 import threading
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -53,6 +60,11 @@ from portfolio_tracker.textformats import valid_isin
 
 WORLD_ISIN = fake_isin(8701)
 STOCK_ISIN = fake_isin(8702)
+HISTORY_ISIN = fake_isin(8720)  # 8703 to 8705 stay unknown to the fakes (test_live_check.py)
+HISTORY_SYMBOL = "ZHIS.MI"
+HISTORY_YEARS = 6
+HOLE_START_DAYS = 100  # the hole starts this many days before today
+HOLE_WEEKDAYS = 10
 TEXT_SYMBOL = "ZTXT.MI"
 GATED = frozenset({"ZWLD.MI"})
 GATE_SECONDS = 60.0
@@ -93,11 +105,18 @@ class Line:
             "isYahooFinance": True,
         }
 
-    def chart(self, today: date) -> dict:
+    def days(self, today: date, params: Mapping[str, str]) -> list[date]:
+        return recent_weekdays(today)
+
+    def closes_on(self, days: list[date]) -> list[float]:
+        return list(self.closes)
+
+    def chart(self, today: date, params: Mapping[str, str]) -> dict:
         display, zone = EXCHANGES[self.exchange]
+        days = self.days(today, params)
         stamps = [
             int(datetime(d.year, d.month, d.day, 9, tzinfo=ZoneInfo(zone)).timestamp())
-            for d in recent_weekdays(today)
+            for d in days
         ]
         meta = {
             "currency": self.currency,
@@ -113,9 +132,56 @@ class Line:
         result = {
             "meta": meta,
             "timestamp": stamps,
-            "indicators": {"quote": [{"close": self.closes}]},
+            "indicators": {"quote": [{"close": self.closes_on(days)}]},
         }
         return {"chart": {"result": [result], "error": None}}
+
+
+class HistoryLine(Line):
+    """The long series of `HISTORY_ISIN` (D-206): every weekday of the asked window between
+    `HISTORY_YEARS` years ago and yesterday, without the hole; `range` (the candidate check)
+    asks the last month."""
+
+    def days(self, today: date, params: Mapping[str, str]) -> list[date]:
+        first = today - timedelta(days=365 * HISTORY_YEARS)
+        if "range" in params:
+            start, end = today - timedelta(days=31), today
+        else:
+            start = datetime.fromtimestamp(int(params["period1"]), UTC).date()
+            end = datetime.fromtimestamp(int(params["period2"]), UTC).date()
+        return [d for d in history_weekdays(today) if max(start, first) <= d <= end]
+
+    def closes_on(self, days: list[date]) -> list[float]:
+        return [history_close(d) for d in days]
+
+
+def history_weekdays(today: date) -> list[date]:
+    """The weekdays with a close in the long series, oldest first: from `HISTORY_YEARS` years
+    before `today` to the last weekday before it, without the hole."""
+    hole = set(hole_weekdays(today))
+    day, days = today - timedelta(days=365 * HISTORY_YEARS), []
+    while day < today:
+        if day.weekday() < 5 and day not in hole:
+            days.append(day)
+        day += timedelta(days=1)
+    return days
+
+
+def hole_weekdays(today: date) -> list[date]:
+    """The `HOLE_WEEKDAYS` weekdays from `HOLE_START_DAYS` days before `today` with no close."""
+    day, hole = today - timedelta(days=HOLE_START_DAYS), []
+    while len(hole) < HOLE_WEEKDAYS:
+        if day.weekday() < 5:
+            hole.append(day)
+        day += timedelta(days=1)
+    return hole
+
+
+def history_close(day: date) -> float:
+    """An invented close of the long series: a slow rise with two waves, 4 decimals; the same
+    for the same day, whatever the window asked."""
+    n = (day - date(2015, 1, 1)).days
+    return round(30 + 0.01 * n + 4 * math.sin(n / 120) + math.sin(n / 13), 4)
 
 
 WORLD = "Example Market World UCITS ETF"
@@ -128,6 +194,8 @@ SEARCH = {
     ),
     STOCK_ISIN: (Line("ZSTK.MI", STOCK, "EQUITY", "MIL", "EUR", (24.25, 24.5, 24.75)),),
 }
+HISTORY = HistoryLine(HISTORY_SYMBOL, "Example Market History UCITS ETF", "ETF", "MIL", "EUR", ())
+SEARCH[HISTORY_ISIN] = (HISTORY,)
 TEXT = Line(
     TEXT_SYMBOL, "Example Market Text Holding", "EQUITY", "MIL", "EUR", (12.25, 12.5, 12.75)
 )
@@ -167,7 +235,7 @@ class FakeMarket:
                 return json_response({"chart": {"result": None, "error": error}}, 404)
             if not self._through_gate(symbol):
                 return json_response({}, 503)
-            return json_response(line.chart(datetime.now(UTC).date()))
+            return json_response(line.chart(datetime.now(UTC).date(), request.params))
         if "openfigi" in request.url:
             jobs = json.loads(request.body or b"[]")
             return json_response([{"warning": "No identifier found."} for _ in jobs])
