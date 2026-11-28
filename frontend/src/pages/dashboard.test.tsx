@@ -9,10 +9,20 @@ import type {
   PortfolioPositions,
   PortfolioSummary,
 } from "../api/types";
-import { type Handler, stubFetch } from "../test/fetchStub";
+import { type Handler, stubFetch as stubOnly } from "../test/fetchStub";
+import { historyRoutes } from "../test/history";
 import { portfolioRow, WORLD_ETF } from "../test/holdings";
 import { HEALTH, ME, renderApp } from "../test/renderApp";
 import { ZERO_FIGURES } from "../test/summary";
+
+// Every view's history card (D-206) asks its range once the figures are there: answered here,
+// so these tests see only what they are about (the card itself: historyCard.test.tsx).
+const HISTORY_ROUTES = historyRoutes([
+  "/portfolio",
+  "/accounts/00000000-0000-4000-8000-0000000000a1",
+  "/accounts/00000000-0000-4000-8000-0000000000a2",
+]);
+const stubFetch = (routes: Record<string, Handler>) => stubOnly({ ...HISTORY_ROUTES, ...routes });
 
 // Invented accounts, securities and figures only; the figures need not add up, the page
 // shows what the server computed.

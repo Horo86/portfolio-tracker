@@ -517,6 +517,27 @@
     overflow-wrap: anywhere;
   }
 
+  /* The history card (D-206): a lower chart, the readout's figures on more lines, the range
+     buttons in one row that wraps when it must (6 x 44 px fits the 288 px of a 320 px
+     screen). */
+  .history-card {
+    --history-chart-height: clamp(180px, 50vw, 220px);
+    --history-readout-height: 4.6rem;
+  }
+
+  .history-head {
+    align-items: flex-start;
+  }
+
+  .range-tabs {
+    gap: 2px;
+    padding: 2px;
+  }
+
+  .range-tab span {
+    padding: 0 4px;
+  }
+
   /* The donut, alone on its line above its table, is centred. */
   .chart-pair > .chart-donut {
     margin: 0 auto;

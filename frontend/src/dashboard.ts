@@ -105,7 +105,7 @@ export function largest<T>(parts: T[]) {
 // Under the accounts' key, like the holdings: whatever refreshes the account figures (a
 // transaction change, the reporting currency) refreshes the dashboard too. One account's
 // summary shares the accounts page's entry.
-const viewKey = (account: Account | null, part: string) =>
+export const viewKey = (account: Account | null, part: string) =>
   [...ACCOUNTS_KEY, account?.id ?? "all", part] as const;
 
 /** The totals of the account in view (its currency) or of all accounts (reporting currency). */
