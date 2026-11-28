@@ -48,6 +48,9 @@
 // page, an engine on and off, the orders, the exchanges and an error, the confirmation, the
 // run's answers, a mocked paused engine, the Administration card with its link; with market
 // data off on the demo server. `--only=sources` takes only these.
+// The dashboard's history card (D-206, scripts/review-history.mjs): on the demo copy and on
+// the fake market server (:8717), at 1440x900, 820x1180 and 390x844, light and dark, and the
+// dashboard at 844x390 in dark. `--only=history` takes only these.
 import { spawn } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 
@@ -65,6 +68,14 @@ import {
   remainingShots,
   startEmpty,
 } from "./review-remaining.mjs";
+import {
+  demoHistoryShots,
+  NORMAL,
+  normalHistoryShots,
+  seedHistoryInvestor,
+  SPLITS,
+  splitHistoryShots,
+} from "./review-history.mjs";
 import {
   narrowSourcesShots,
   offShot,
@@ -91,6 +102,7 @@ const WORLD_ISIN = "ZZ0000087013"; // three listings: Milan and XETRA in EUR, Lo
 const BOND_ISIN = "ZZ0000087039"; // no fake provider knows it
 
 const SIZES = {
+  desktop: { width: 1440, height: 900 },
   phone: { width: 390, height: 844 },
   narrow: { width: 320, height: 640 },
   tablet: { width: 820, height: 1180 },
@@ -631,11 +643,13 @@ async function searchShots(page, tag) {
 }
 
 /** A browser context of the given size and appearance, logged in as `user`. */
+const TOUCH = new Set(["phone", "narrow", "landscape"]);
+
 async function session(browser, user, size, appearance, base = BASE) {
   const context = await browser.newContext({
     baseURL: base,
     viewport: SIZES[size],
-    hasTouch: size !== "tablet",
+    hasTouch: TOUCH.has(size),
     colorScheme: appearance === "dark" ? "dark" : "light",
     locale: "it-IT",
     timezoneId: "UTC",
@@ -651,13 +665,15 @@ const ONLY_IMPORT = process.argv.includes("--only=import");
 const ONLY_ADD = process.argv.includes("--only=add");
 const ONLY_REST = process.argv.includes("--only=rest");
 const ONLY_SOURCES = process.argv.includes("--only=sources");
+const ONLY_HISTORY = process.argv.includes("--only=history");
+const ANY_ONLY = ONLY_TRANSACTIONS || ONLY_IMPORT || ONLY_ADD || ONLY_REST || ONLY_SOURCES || ONLY_HISTORY;
 
 /** A browser of the given size and appearance, in Italian, without a session. */
 async function bare(browser, size, appearance, base = BASE) {
   const context = await browser.newContext({
     baseURL: base,
     viewport: SIZES[size],
-    hasTouch: size !== "tablet",
+    hasTouch: TOUCH.has(size),
     colorScheme: appearance === "dark" ? "dark" : "light",
     locale: "it-IT",
     timezoneId: "UTC",
@@ -678,8 +694,9 @@ async function main() {
   let empty = null; // the same
   let sources = null; // the same
   let browser = null;
-  const withEmpty = !(ONLY_TRANSACTIONS || ONLY_IMPORT || ONLY_ADD || ONLY_SOURCES);
-  const withSources = ONLY_SOURCES || !(ONLY_TRANSACTIONS || ONLY_IMPORT || ONLY_ADD || ONLY_REST);
+  const withEmpty = !(ONLY_TRANSACTIONS || ONLY_IMPORT || ONLY_ADD || ONLY_SOURCES || ONLY_HISTORY);
+  const withSources =
+    ONLY_SOURCES || !(ONLY_TRANSACTIONS || ONLY_IMPORT || ONLY_ADD || ONLY_REST || ONLY_HISTORY);
   try {
     if (!ONLY_SOURCES) market = await startMarket();
     if (withEmpty) empty = await startEmpty();
@@ -727,6 +744,37 @@ async function main() {
     }
 
     let serial = 0; // one market investor per size and theme
+    if (ONLY_HISTORY || !ANY_ONLY) {
+      // The history card (D-206): two investors on the market server hold the long series.
+      const normal = await marketInvestor(browser, serial++);
+      const splits = await marketInvestor(browser, serial++);
+      await seedHistoryInvestor(MARKET_BASE, normal, NORMAL);
+      await seedHistoryInvestor(MARKET_BASE, splits, SPLITS);
+      for (const size of ["desktop", "tablet", "phone"]) {
+        for (const appearance of ["light", "dark"]) {
+          const tag = `${size}-${appearance}`;
+          const demo = await session(browser, DEMO, size, appearance);
+          await demoHistoryShots(demo.page, tag, shoot);
+          await demo.context.close();
+          const first = await session(browser, normal, size, appearance, MARKET_BASE);
+          await normalHistoryShots(first.page, tag, shoot, TOUCH.has(size));
+          await first.context.close();
+          const second = await session(browser, splits, size, appearance, MARKET_BASE);
+          await splitHistoryShots(second.page, tag, shoot);
+          await second.context.close();
+        }
+      }
+      const side = await session(browser, normal, "landscape", "dark", MARKET_BASE);
+      await side.page.goto("/");
+      await side.page.getByRole("region", { name: "Andamento nel tempo" }).locator(".history-chart svg").waitFor();
+      await side.page.waitForLoadState("networkidle");
+      await side.page.waitForTimeout(1500); // the line's animation
+      await shoot(side.page, "landscape-dark-history-dashboard");
+      await side.page.getByRole("region", { name: "Andamento nel tempo" }).evaluate((e) => e.scrollIntoView({ block: "start" }));
+      await shoot(side.page, "landscape-dark-history-card");
+      await side.context.close();
+      if (ONLY_HISTORY) return;
+    }
     for (const size of ["phone", "tablet"]) {
       for (const appearance of ["light", "dark"]) {
         const tag = `${size}-${appearance}`;
