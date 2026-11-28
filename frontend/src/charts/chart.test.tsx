@@ -107,6 +107,30 @@ describe("Chart (the ECharts wrapper)", () => {
     width.mockRestore();
   });
 
+  it("does not animate a redraw for a new width alone", () => {
+    let observed: () => void = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          observed = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const build = vi.fn((_theme: object, animation: boolean, width: number) => ({ animation, width }));
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+    const { rerender } = render(<Chart build={build} theme="moderno" className="history-chart" />);
+    expect(build.mock.calls.at(-1)?.slice(1)).toEqual([true, 800]);
+    width.mockReturnValue(784); // a scrollbar appeared
+    act(() => observed());
+    expect(build.mock.calls.at(-1)?.slice(1)).toEqual([false, 784]);
+    rerender(<Chart build={build} theme="scuro" className="history-chart" />); // a new theme
+    expect(build.mock.calls.at(-1)?.slice(1)).toEqual([true, 784]);
+    width.mockRestore();
+  });
+
   it("draws nothing without the theme's colors, rather than an invisible chart", () => {
     document.documentElement.style.removeProperty("--chart-3");
     render(<Chart build={() => ({})} className="chart-donut" />);

@@ -28,6 +28,9 @@ export default function Chart({ build, theme, className, onPointer }: ChartProps
   const chart = useRef<ReturnType<typeof init> | null>(null);
   const pointer = useRef(onPointer);
   const [width, setWidth] = useState(0);
+  // What the last draw was for: a redraw for a new width alone (the window resized, a
+  // scrollbar appeared) is not animated, so a line is never revealed again from the left.
+  const drawnFor = useRef<{ build: ChartProps["build"]; theme?: string } | null>(null);
 
   useEffect(() => {
     pointer.current = onPointer;
@@ -66,7 +69,10 @@ export default function Chart({ build, theme, className, onPointer }: ChartProps
     // Its width arrives with the next render: one draw then, not an animation started twice.
     if (width === 0 && element.clientWidth > 0) return;
     // Reduced motion is read at each draw: a change applies from the next one.
-    chart.current.setOption(build(colors, animate(), width) as EChartsCoreOption, true);
+    const resized = drawnFor.current?.build === build && drawnFor.current.theme === theme;
+    drawnFor.current = { build, theme };
+    const option = build(colors, animate() && !resized, width);
+    chart.current.setOption(option as EChartsCoreOption, true);
   }, [build, theme, width]);
 
   return <div ref={ref} className={`chart ${className}`} data-theme={theme} aria-hidden="true" />;
