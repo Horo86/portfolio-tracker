@@ -281,6 +281,40 @@ async function cellBoxes(row: ReturnType<Page["locator"]>) {
   );
 }
 
+test("phone: the history card's ranges, readout and table as cards (D-206)", async ({ page }) => {
+  await phoneInvestor(page, "phone-history");
+  await page.goto("/");
+  const card = page.getByRole("region", { name: "Value over time" });
+  await expect(card.locator(".history-chart svg")).toBeVisible();
+  // Six buttons of at least 44 px, on one row at 390 px.
+  const tabs = card.locator(".range-tab span");
+  await expect(tabs).toHaveCount(6);
+  const boxes = await tabs.evaluateAll((spans) =>
+    spans.map((span) => span.getBoundingClientRect()).map((r) => [r.width, r.height, r.top]),
+  );
+  for (const [width, height] of boxes) {
+    expect(width).toBeGreaterThanOrEqual(44);
+    expect(height).toBeGreaterThanOrEqual(44);
+  }
+  expect(new Set(boxes.map(([, , top]) => Math.round(top))).size, "one row").toBe(1);
+  // The readout above the chart: the valuation day and the securities, then the rest.
+  const readout = card.locator(".history-readout");
+  await expect(readout).toContainText("Value of securities");
+  await expect(readout).toContainText("Invested capital");
+  const above = await page.evaluate(() => {
+    const top = (s: string) => document.querySelector(s)?.getBoundingClientRect().top ?? 0;
+    return top(".history-readout") < top(".history-chart");
+  });
+  expect(above).toBe(true);
+  await expect(page.locator(".history-chart")).toHaveCSS("height", /^(1[89]\d|2[01]\d|220)(\.\d+)?px$/);
+  // The table as cards: a row is a grid of label above value.
+  await card.getByText("Show the data in a table", { exact: true }).click();
+  const row = card.getByRole("table").locator("tbody tr").first();
+  await expect(row).toBeVisible();
+  expect(await row.evaluate((tr) => getComputedStyle(tr).display)).not.toBe("table-row");
+  await expectNoSidewaysScroll(page);
+});
+
 test("phone: the dashboard is one column, its charts drawn, nothing sideways", async ({ page }) => {
   await phoneInvestor(page, "phone-dash");
   await page.goto("/");

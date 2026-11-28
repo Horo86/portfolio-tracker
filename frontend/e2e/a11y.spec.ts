@@ -44,6 +44,7 @@ for (const { theme, colours, dark } of WALKS) {
     await expect(page.getByRole("table", { name: "Per tipo" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Titoli migliori e peggiori" })).toBeVisible();
     await expect(page.locator(".chart-donut svg")).toBeVisible(); // the charts are drawn
+    await expect(page.locator(".history-chart svg")).toBeVisible(); // the history line too
     await expectAccessible(page, `dashboard, ${theme}`);
     await page.goto("/accounts");
     await expect(page.getByRole("region", { name: "Conto estero" })).toContainText("$");
@@ -206,7 +207,12 @@ test.describe("on a phone", () => {
     await apiPatch(page, "/me", { theme: "moderno" });
     await page.goto("/");
     await expect(page.locator(".chart-donut svg")).toBeVisible();
+    await expect(page.locator(".history-chart svg")).toBeVisible();
     await expectAccessible(page, "phone: dashboard");
+    // The history card's table, as cards on a phone (D-206).
+    await page.getByText("Mostra i dati in tabella", { exact: true }).click();
+    await expect(page.locator(".history-table table")).toBeVisible();
+    await expectAccessible(page, "phone: the history table");
     await more(page, "Altro");
     await expectAccessible(page, "phone: the menu");
     await page.keyboard.press("Escape");
@@ -366,6 +372,7 @@ test.describe("on a phone", () => {
     await apiPatch(page, "/me", { theme: "moderno" });
     await page.goto("/");
     await expect(page.locator(".chart-donut svg")).toBeVisible();
+    await expect(page.locator(".history-chart svg")).toBeVisible();
     await expectAccessible(page, "phone, dark: dashboard");
     await more(page, "Altro");
     await expectAccessible(page, "phone, dark: the menu");

@@ -79,6 +79,11 @@ test("reflow: the investor's pages at 320 px, with long names", async ({ page })
   const one = assets[ONE_WORD];
   await page.goto("/");
   await expect(page.getByRole("link", { name: ONE_WORD }).first()).toBeVisible();
+  // The history card (D-206): its six range buttons and its readout, the table opened.
+  const history = page.getByRole("region", { name: "Value over time" });
+  await expect(history.locator(".history-readout")).toContainText("Value of securities");
+  await history.getByText("Show the data in a table", { exact: true }).click();
+  await expect(history.getByRole("table")).toBeVisible();
   await fits(page, "dashboard");
 
   await page.goto("/holdings");
