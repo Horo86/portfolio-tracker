@@ -64,6 +64,9 @@ def test_times_every_screen_and_leaves_the_data_as_it_was(
         "holding detail",
         "transactions, first page",
         "accounts",
+        *(f"history, all accounts, {name}" for name in ("1M", "6M", "1Y", "3Y", "5Y", "MAX")),
+        *(f"history, largest account, {name}" for name in ("1M", "6M", "1Y", "3Y", "5Y", "MAX")),
+        *(f"price chart, {name}" for name in ("6M", "1Y", "MAX")),
     ):
         assert label in printed, label
     assert "within" in printed or "over" in printed
