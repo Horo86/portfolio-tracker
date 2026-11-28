@@ -8,9 +8,9 @@ source. Merging both series by day, the manual close winning on its own day, giv
 that once the engine carries the last close forward.
 """
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
@@ -26,8 +26,12 @@ from portfolio_tracker.db.models import (
     InstrumentPrice,
     Price,
 )
+from portfolio_tracker.engine.history import Step
 from portfolio_tracker.engine.model import AssetType, QuoteUnit
 from portfolio_tracker.marketdata.units import Mismatch, Rescale, compatible, to_asset_unit
+from portfolio_tracker.repositories.sampling import bucket_of
+
+_CHUNK = 500  # bound parameters per IN list
 
 
 def list_manual_prices(session: Session, owner_id: UUID, asset_id: UUID) -> list[Price]:
@@ -101,6 +105,8 @@ class _Feeds:
     exchange: dict[UUID, str | None] = field(default_factory=dict)  # by asset fed
     exchange_code: dict[UUID, str | None] = field(default_factory=dict)  # by asset fed
     symbol: dict[UUID, str] = field(default_factory=dict)  # by asset fed: the listing's symbol
+    # by asset fed: the listing's engine and its refetch mark (D-201), for the history flags
+    listing: dict[UUID, tuple[str, datetime | None]] = field(default_factory=dict)
 
 
 def _feeds(session: Session, owner_id: UUID, asset_ids: set[UUID]) -> _Feeds:
@@ -119,6 +125,8 @@ def _feeds(session: Session, owner_id: UUID, asset_ids: set[UUID]) -> _Feeds:
             InstrumentListing.exchange,
             InstrumentListing.exchange_code,
             InstrumentListing.symbol,
+            InstrumentListing.provider,
+            InstrumentListing.refetch_requested_at,
         )
         .join(
             Instrument,
@@ -139,7 +147,7 @@ def _feeds(session: Session, owner_id: UUID, asset_ids: set[UUID]) -> _Feeds:
         asset_id, a_type, a_currency, a_unit, listing_id, l_currency, l_unit, exchange, code = row[
             :9
         ]
-        symbol = row[9]
+        symbol, engine_name, refetch = row[9:12]
         rule = compatible(
             a_currency, QuoteUnit(a_unit), AssetType(a_type), l_currency, QuoteUnit(l_unit)
         )
@@ -150,6 +158,7 @@ def _feeds(session: Session, owner_id: UUID, asset_ids: set[UUID]) -> _Feeds:
             feeds.exchange[asset_id] = exchange
             feeds.exchange_code[asset_id] = code
             feeds.symbol[asset_id] = symbol
+            feeds.listing[asset_id] = (engine_name, refetch)
     return feeds
 
 
@@ -290,6 +299,129 @@ def _latest_manual(
         .where(mine)
     )
     return {asset_id: (d, close) for asset_id, d, close in session.execute(query)}
+
+
+def sampled_closes(
+    session: Session,
+    owner_id: UUID,
+    asset_ids: set[UUID],
+    *,
+    start: date,
+    end: date,
+    step: Step,
+    trade_days: Collection[date] = (),
+) -> dict[UUID, PriceSeries]:
+    """What a history series from `start` to `end` sampled by `step` needs of each asset's
+    prices as `owner_id` sees them (D-204): for every sample day the same price, date and
+    source as the whole series of `price_series` gives (tested), reading about one close per
+    listing and sampled step instead of every stored one.
+
+    - provider closes from `start` to `end`: every day for DAY; for WEEK and MONTH the latest
+      stored day of each bucket (`sampling.bucket_of`), which is the close carried to the
+      sample day that ends the bucket;
+    - the carry-in: the latest provider close and manual price before `start`;
+    - the closes and the owner's manual prices of `trade_days`, wherever they fall (the
+      detected note compares a trade with the close of its own day, D-203 (9)); a real close
+      added to the series never changes what a sample day reads;
+    - the owner's manual prices from `start` to `end`, all of them (they are few), merged as
+      `price_series` merges them: the manual price wins on its own day (D-116).
+
+    Other users' manual prices are never read; provider closes come only through the owner's
+    assets (`_feeds`). Plain columns, no ORM entities."""
+    result = {asset_id: PriceSeries() for asset_id in asset_ids}
+    if not asset_ids:
+        return result
+    feeds = _feeds(session, owner_id, asset_ids)
+    for asset_id, mismatch in feeds.mismatch.items():
+        result[asset_id].mismatch = mismatch
+    for asset_id, exchange in feeds.exchange.items():
+        result[asset_id].exchange = exchange
+    before = start - timedelta(days=1)
+    days = sorted(set(trade_days))
+    if feeds.readers:
+        listing_ids = list(feeds.readers)
+        rows = list(_sampled_provider(session, listing_ids, start, end, step))
+        carried = _latest_closes(session, listing_ids, before)
+        rows += [(listing_id, d, c) for listing_id, (d, c) in carried.items()]
+        for chunk in _chunks(days):
+            on_days = select(
+                InstrumentPrice.listing_id, InstrumentPrice.day, InstrumentPrice.close
+            ).where(InstrumentPrice.listing_id.in_(listing_ids), InstrumentPrice.day.in_(chunk))
+            rows += list(session.execute(on_days))
+        for listing_id, day, close in rows:
+            for asset_id, rule in feeds.readers[listing_id]:
+                result[asset_id].closes[day] = to_asset_unit(close, rule)
+
+    mine = and_(Price.asset_id.in_(asset_ids), Price.source == "MANUAL", Price.owner_id == owner_id)
+    in_range = select(Price.asset_id, Price.day, Price.close).where(
+        mine, Price.day >= start, Price.day <= end
+    )
+    manual = list(session.execute(in_range))
+    carried_manual = _latest_manual(session, owner_id, asset_ids, before)
+    manual += [(asset_id, d, c) for asset_id, (d, c) in carried_manual.items()]
+    for chunk in _chunks(days):
+        on_days = select(Price.asset_id, Price.day, Price.close).where(mine, Price.day.in_(chunk))
+        manual += list(session.execute(on_days))
+    for asset_id, day, close in manual:
+        result[asset_id].closes[day] = close  # the manual close wins on its own day
+        result[asset_id].manual_days.add(day)
+    return result
+
+
+def _chunks(days: list[date]) -> Iterable[list[date]]:
+    for i in range(0, len(days), _CHUNK):
+        yield days[i : i + _CHUNK]
+
+
+def _sampled_provider(
+    session: Session, listing_ids: list[UUID], start: date, end: date, step: Step
+) -> Iterable[tuple[UUID, date, Decimal]]:
+    """The stored closes of the listings from `start` to `end`: all of them for DAY, the
+    latest of each bucket otherwise (one grouped read, joined back on the primary key)."""
+    in_range = and_(
+        InstrumentPrice.listing_id.in_(listing_ids),
+        InstrumentPrice.day >= start,
+        InstrumentPrice.day <= end,
+    )
+    columns = (InstrumentPrice.listing_id, InstrumentPrice.day, InstrumentPrice.close)
+    if step is Step.DAY:
+        return session.execute(select(*columns).where(in_range))
+    last = (
+        select(
+            InstrumentPrice.listing_id.label("listing_id"),
+            func.max(InstrumentPrice.day).label("day"),
+        )
+        .where(in_range)
+        .group_by(InstrumentPrice.listing_id, bucket_of(InstrumentPrice.day, step))
+        .subquery()
+    )
+    query = select(*columns).join(
+        last,
+        and_(InstrumentPrice.listing_id == last.c.listing_id, InstrumentPrice.day == last.c.day),
+    )
+    return session.execute(query)
+
+
+@dataclass(frozen=True, slots=True)
+class FeedingListing:
+    """The active listing whose closes feed one of the owner's assets (D-125, D-119)."""
+
+    engine: str  # the engine that offered it (`instrument_listings.provider`)
+    refetch_requested_at: datetime | None  # marked to be downloaded again whole (D-201)
+
+
+def feeding_listings(
+    session: Session, owner_id: UUID, asset_ids: set[UUID]
+) -> dict[UUID, FeedingListing]:
+    """For each of the owner's assets fed by a listing (the same rule as `price_series`: the
+    active listing of its instrument, fitting its currency and unit), that listing's engine
+    and refetch mark; an asset with no listing, or a mismatched one, is absent. One query."""
+    if not asset_ids:
+        return {}
+    feeds = _feeds(session, owner_id, asset_ids)
+    return {
+        asset_id: FeedingListing(engine, mark) for asset_id, (engine, mark) in feeds.listing.items()
+    }
 
 
 class PriceState(StrEnum):
