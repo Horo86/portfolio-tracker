@@ -1,0 +1,48 @@
+{
+  "priceHistory": {
+    "heading": "Price and average cost",
+    "since": "Since you bought it",
+    "price": "Price",
+    "pmc": "Average cost",
+    "dashed": "Dashed: a manual or out-of-date price",
+    "readout": {
+      "close": "Close",
+      "lastClose": "Last close",
+      "lastCloseOf": "(of {{day}})",
+      "gap": "no data on this day · in the totals:",
+      "staleOf": "(last known price, of {{day}})",
+      "manual": "Manual price",
+      "manualOf": "(manual price of {{day}})",
+      "none": "no price: in the totals the security is valued at cost",
+      "outOfDate": "out of date"
+    },
+    "summary": "From {{from}} to {{to}} the price in the totals went from {{priceFrom}} to {{priceTo}}.",
+    "table": {
+      "caption": "Price in the totals, day by day",
+      "price": "Price in the totals",
+      "source": "Source",
+      "sources": {
+        "close": "Close",
+        "lastClose": "Close of {{day}}",
+        "stale": "Last known price, of {{day}}",
+        "manual": "Manual price",
+        "manualEarlier": "Manual price of {{day}}",
+        "none": "No price: valued at cost"
+      }
+    },
+    "trades": {
+      "heading": "Trades in this period",
+      "kind": "Trade",
+      "account": "Account",
+      "price": "Price",
+      "split": "Split {{ratio}}",
+      "splitNote": "Prices in today's shares, after splits."
+    },
+    "notes": {
+      "suspect": "On some days of your purchases or sales the source's prices are far from the prices paid: it may have adjusted them for a corporate action the app does not know (a spin-off, for example), or a split is missing. Past values of this security may be wrong.",
+      "pmcUnavailable_one": "Average cost not shown: the security is quoted in {{quote}} and the account is in {{account}}.",
+      "pmcUnavailable_other": "Average cost not shown: the security is quoted in {{quote}} and some accounts in view are in {{account}}.",
+      "noPrice": "No price in this period: the security is valued at cost."
+    }
+  }
+}

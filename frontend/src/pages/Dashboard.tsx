@@ -11,6 +11,7 @@ import type { ChartProps } from "../charts/Chart";
 import { ChartGuard } from "../components/ChartGuard";
 import { GainsCard, TONE } from "../components/GainsCard";
 import { PageTitle } from "../components/PageTitle";
+import { HistorySkeleton } from "../components/historyParts";
 import { StateCard } from "../components/StateCard";
 import { LoadError, Loading } from "../components/Status";
 import { Body, Head, Table, Td, Th, Tr } from "../components/Table";
@@ -288,18 +289,6 @@ function ViewFigures(props: ViewFiguresProps) {
 
 /** The history card's room while its chunk and texts load (D-206): no text of its own yet,
  * the same height as the card being asked, so the cards below do not move. */
-function HistorySkeleton() {
-  return (
-    <section className="card history-card history-skeleton" aria-hidden="true">
-      <div className="history-head">
-        <div className="history-skeleton-title" />
-      </div>
-      <div className="history-readout" />
-      <div className="history-chart-box history-chart-placeholder" />
-    </section>
-  );
-}
-
 type BannerProps = {
   notices: ReturnType<typeof priceNotices>;
   staleFx: StaleFx[];
