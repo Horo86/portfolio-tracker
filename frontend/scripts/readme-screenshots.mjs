@@ -6,8 +6,9 @@
 // It fills a throwaway folder with the invented demo data (backend/scripts/dev_data.py:
 // `ZZ` ISINs, made-up names and amounts), starts the app on it with market data off, logs in
 // as the demo investor, switches to English and the default light theme, and takes five
-// screenshots: the dashboard and the holdings list at 1440x900, and three phone shots at
-// 390x844 (device scale 2, touch, like e2e/phone.spec.ts): the dashboard's cards in light, the
+// screenshots: the dashboard (the euro account, value over time on "All") and the holdings list
+// at 1440x900, and three phone shots at 390x844 (device scale 2, touch, like
+// e2e/phone.spec.ts): the same value over time card in light, the
 // allocation donut in dark (the browser asks for the dark colour scheme and the app's "same as
 // the device" shows it) and the holdings as cards. Then it stops the server it started and
 // deletes the folder. The sidebar's version and "preview" are replaced by a plain "About", so
@@ -17,6 +18,7 @@ import { rmSync } from "node:fs";
 import { chromium } from "@playwright/test";
 
 import { CSRF, DEMO, FRONTEND, freshPrices, ready, startDemo, stop } from "./demo-server.mjs";
+import { drawnToTheEnd } from "./review-history.mjs";
 
 const DATA = `${FRONTEND}/.data-screenshots`; // ignored by git (.data*/)
 const IMAGES = `${FRONTEND}/../docs/images`;
@@ -58,11 +60,30 @@ async function main() {
     // updated": on this throwaway copy only, they are entered again for yesterday.
     await freshPrices(api);
 
-    // (a) The dashboard: the cards, where the gain comes from, the allocation charts.
-    await page.goto("/");
-    await page.getByRole("heading", { level: 1 }).waitFor();
-    await page.locator(".chart svg").first().waitFor();
-    await page.waitForLoadState("networkidle");
+    // (a) The dashboard of the euro account ("Conto titoli", transactions since 2025) with the
+    // value over time card on "All": "All accounts" would start at the first dollar rate, and
+    // the demo stores only the two days before the run (dev_data.py).
+    const accounts = await (await api.get("/api/v1/accounts")).json();
+    const eur = accounts.find((account) => account.name === "Conto titoli");
+    if (!eur) throw new Error("the demo's euro account is missing");
+    const historyAll = async (p) => {
+      await p.goto(`/?account=${eur.id}`);
+      await p.getByRole("heading", { level: 1 }).waitFor();
+      const card = p.getByRole("region", { name: "Value over time" });
+      await p.locator('.history-card[aria-busy="false"]').waitFor();
+      const radio = card.getByRole("radio", { name: "All" });
+      if (!(await radio.isChecked())) {
+        const answered = p.waitForResponse((r) => r.url().includes("/history?range=MAX"));
+        await radio.click();
+        await answered;
+      }
+      await p.locator('.history-card[aria-busy="false"]').waitFor();
+      await card.locator(".history-chart svg").waitFor();
+      await p.waitForLoadState("networkidle");
+      return card;
+    };
+    await historyAll(page);
+    await drawnToTheEnd(page, "dashboard");
     await shoot(page, "dashboard");
 
     // (b) The holdings list.
@@ -106,11 +127,10 @@ async function main() {
       }, gap);
 
     await phone("light", "phone-dashboard", async (p) => {
-      await p.goto("/");
-      await p.getByRole("heading", { level: 1 }).waitFor();
-      await p.locator(".chart svg").first().waitFor();
-      // Just past the "automatic prices are off" notice: the three figure cards.
-      await top("#dashboard-total", 40)(p);
+      // The value over time card at the top, its chart above the bottom bar.
+      await historyAll(p);
+      await top(".history-card", 16)(p);
+      await drawnToTheEnd(p, "phone-dashboard");
     });
     await phone("dark", "phone-dashboard-dark", async (p) => {
       await p.goto("/");
