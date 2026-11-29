@@ -84,7 +84,7 @@ for (const { theme, colours, dark } of WALKS) {
     await page.keyboard.press("Escape");
     await page.getByLabel("Conto in vista").selectOption({ label: "Tutti i conti" });
     // Screen 12 with the error of a future day, and its delete dialog; nothing is saved.
-    await page.getByRole("link", { name: "Prezzi a mano", exact: true }).click();
+    await page.getByRole("link", { name: "Prezzi a mano", exact: true }).first().click();
     await expect(page.getByRole("table", { name: "I tuoi prezzi a mano" })).toBeVisible();
     await page.getByLabel("Data", { exact: true }).fill("01/01/2099");
     await page.getByRole("button", { name: "Salva prezzo" }).click();
@@ -232,7 +232,7 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Modifica titolo" }).click();
     await expectAccessible(page, "phone: edit security dialog");
     await page.keyboard.press("Escape");
-    await page.getByRole("link", { name: "Prezzi a mano", exact: true }).click();
+    await page.getByRole("link", { name: "Prezzi a mano", exact: true }).first().click();
     await expect(page.getByRole("table", { name: "I tuoi prezzi a mano" })).toBeVisible();
     await expectAccessible(page, "phone: manual prices");
     await page.goto("/holdings/prices");

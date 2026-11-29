@@ -55,7 +55,7 @@ test("enter, edit and delete a manual price: the detail values it, then at cost 
   await expect(value).toContainText("€1,000.00");
   await expect(page.getByText("Estimated at cost")).toBeVisible();
 
-  await page.getByRole("link", { name: "Manual prices", exact: true }).click();
+  await page.getByRole("link", { name: "Manual prices", exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "Manual prices", level: 1 })).toBeVisible();
   await expect(page.getByText("No manual prices for this security yet.")).toBeVisible();
   const date = page.getByLabel("Date", { exact: true });
@@ -122,7 +122,7 @@ test("a bond with no automatic price: valued at cost, at the manual price, at co
   await expect(row.getByText("Stimato al costo")).toBeVisible();
 
   await page.goto(`/holdings/${asset.id}?account=${account.id}`);
-  await page.getByRole("link", { name: "Prezzi a mano", exact: true }).click();
+  await page.getByRole("link", { name: "Prezzi a mano", exact: true }).first().click();
   const day = shown(apiDay(await page.getByLabel("Data", { exact: true }).inputValue()), "it");
   await page.getByLabel("Prezzo (% del nominale)").fill("99,5");
   await page.getByRole("button", { name: "Salva prezzo" }).click();
