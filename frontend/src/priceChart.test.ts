@@ -143,7 +143,7 @@ describe("the axes and the pointer", () => {
   it("fits the price axis to the data, not from zero, over the line, the cost and the trades", () => {
     const option = build();
     expect(PRICE_AXIS_SCALE).toBe(true);
-    expect(option.yAxis[0]).toMatchObject({ type: "value", scale: true });
+    expect(option.yAxis[0]).toMatchObject({ type: "value", scale: true, boundaryGap: ["8%", "8%"] });
     expect(option.yAxis[0]).not.toHaveProperty("min");
     // The average cost and the priced trades are on the same axis, so its bounds take them in.
     const onPriceAxis = seriesOf(option).filter((s) => (s.yAxisIndex ?? 0) === 0);

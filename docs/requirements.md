@@ -63,7 +63,7 @@ The primary screen. The current value gets the most prominent area; the value ov
 Geographic allocation is V2.
 
 ## Asset detail
-Per asset: position, average cost, value, unrealized/realized gain (gross and net), **dividends/coupons received since first held** (gross, taxes, net), also for closed positions, transactions; the price chart is V2 (D-156).
+Per asset: position, average cost, value, unrealized/realized gain (gross and net), **dividends/coupons received since first held** (gross, taxes, net), also for closed positions, transactions, and the price over time with the average cost and the trades (1.2.0, D-203, D-207).
 
 ## Performance metrics
 Absolute and percentage figures as defined in `domain-rules.md` §5, §6, §14. Annualized return, XIRR and TWRR are V2. Each metric is explained in user-friendly language in the UI.

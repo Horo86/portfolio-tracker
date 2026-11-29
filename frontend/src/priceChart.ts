@@ -266,6 +266,7 @@ export function priceChart(
       {
         type: "value" as const,
         scale: PRICE_AXIS_SCALE,
+        boundaryGap: ["8%", "8%"], // a little room, so no line sits on the axis's edge
         splitNumber: 3,
         axisLabel: { color: theme.muted, formatter: (value: number) => number.format(value) },
         splitLine: { lineStyle: { color: theme.muted, opacity: 0.25 } },

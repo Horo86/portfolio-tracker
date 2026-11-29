@@ -50,7 +50,8 @@
 // data off on the demo server. `--only=sources` takes only these.
 // The dashboard's history card (D-206, scripts/review-history.mjs): on the demo copy and on
 // the fake market server (:8717), at 1440x900, 820x1180 and 390x844, light and dark, and the
-// dashboard at 844x390 in dark. `--only=history` takes only these.
+// dashboard at 844x390 in dark; and the price chart of a security's page (D-207). `--only=history`
+// takes only these.
 import { spawn } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 
@@ -70,12 +71,21 @@ import {
 } from "./review-remaining.mjs";
 import {
   demoHistoryShots,
+  demoPriceShots,
   drawnToTheEnd,
   NORMAL,
   normalHistoryShots,
+  normalPriceShots,
   seedHistoryInvestor,
   SPLITS,
   splitHistoryShots,
+  splitPriceShots,
+  SUSPECT,
+  suspectPriceShots,
+  TRADES,
+  tradesPriceShots,
+  manualPriceShots,
+  UNPRICED,
 } from "./review-history.mjs";
 import {
   narrowSourcesShots,
@@ -751,22 +761,38 @@ async function main() {
     let serial = 0; // one market investor per size and theme
     if (ONLY_HISTORY || !ANY_ONLY) {
       // The history card (D-206): two investors on the market server hold the long series.
+      // The price chart of a security's page (D-207): two more for the trades and Q6.
       const normal = await marketInvestor(browser, serial++);
       const splits = await marketInvestor(browser, serial++);
-      await seedHistoryInvestor(MARKET_BASE, normal, NORMAL);
-      await seedHistoryInvestor(MARKET_BASE, splits, SPLITS);
+      const trader = await marketInvestor(browser, serial++);
+      const suspect = await marketInvestor(browser, serial++);
+      const normalIds = await seedHistoryInvestor(MARKET_BASE, normal, NORMAL);
+      const splitIds = await seedHistoryInvestor(MARKET_BASE, splits, SPLITS);
+      const tradeIds = await seedHistoryInvestor(MARKET_BASE, trader, TRADES, UNPRICED);
+      const suspectIds = await seedHistoryInvestor(MARKET_BASE, suspect, SUSPECT);
       for (const size of ["desktop", "tablet", "phone"]) {
         for (const appearance of ["light", "dark"]) {
           const tag = `${size}-${appearance}`;
+          const touch = TOUCH.has(size);
           const demo = await session(browser, DEMO, size, appearance);
           await demoHistoryShots(demo.page, tag, shoot);
+          await demoPriceShots(demo.page, tag, shoot);
           await demo.context.close();
           const first = await session(browser, normal, size, appearance, MARKET_BASE);
-          await normalHistoryShots(first.page, tag, shoot, TOUCH.has(size));
+          await normalHistoryShots(first.page, tag, shoot, touch);
+          await normalPriceShots(first.page, tag, shoot, touch, normalIds.asset);
           await first.context.close();
           const second = await session(browser, splits, size, appearance, MARKET_BASE);
           await splitHistoryShots(second.page, tag, shoot);
+          await splitPriceShots(second.page, tag, shoot, splitIds.asset);
           await second.context.close();
+          const third = await session(browser, trader, size, appearance, MARKET_BASE);
+          await tradesPriceShots(third.page, tag, shoot, tradeIds.asset, tradeIds.others[0]);
+          await manualPriceShots(third.page, tag, shoot, tradeIds.others[1]);
+          await third.context.close();
+          const fourth = await session(browser, suspect, size, appearance, MARKET_BASE);
+          await suspectPriceShots(fourth.page, tag, shoot, suspectIds.asset);
+          await fourth.context.close();
         }
       }
       const side = await session(browser, normal, "landscape", "dark", MARKET_BASE);
