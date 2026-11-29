@@ -30,11 +30,10 @@ from portfolio_tracker.engine.portfolio import AggregatedPosition, PortfolioFigu
 from portfolio_tracker.engine.valuation import AccountValuation
 from portfolio_tracker.repositories.accounts import list_accounts
 from portfolio_tracker.services.history import (
+    HistoryRange,
     MarketState,
     PriceHistoryReport,
-    PriceRange,
     ValueHistoryReport,
-    ValueRange,
     account_value_history,
     asset_price_history_report,
     market_state,
@@ -518,13 +517,19 @@ class SegmentOut(BaseModel):
 
 class PriceDayOut(BaseModel):
     """What the totals used on a sample day, and the average cost (null when nothing is held
-    or `pmc_unavailable`); `source` NONE: no price, valued at cost (D-46)."""
+    or `pmc_unavailable`); `source` NONE: no price, valued at cost (D-46). The position
+    (D-209): `quantity` in today's share units (null before the first purchase in view) and
+    `value` in `value_currency` (0 once sold; null when not held yet or no part could be
+    converted); `value_partial` when some part could not be converted."""
 
     day: date
     price: DecimalStr | None
     price_day: date | None
     source: Literal["PROVIDER", "MANUAL", "STALE", "NONE"]
     pmc: DecimalStr | None
+    quantity: DecimalStr | None
+    value: DecimalStr | None
+    value_partial: bool
 
 
 class SplitRatioOut(BaseModel):
@@ -555,6 +560,10 @@ class PriceHistoryOut(HistoryFields):
     markers: list[MarkerOut]
     pmc_unavailable: list[str]  # account currencies in view that are not the quote currency
     adjusted_suspect: bool  # the detected note (Q6, D-203 (9))
+    # The value of the position (D-209): the reporting currency over every account, the
+    # account's in one; the currencies it needs that have no rate at all.
+    value_currency: str
+    value_unavailable: list[str]
 
 
 def _market(request: Request, db: Session) -> MarketState:
@@ -616,7 +625,14 @@ def _price_history_out(report: PriceHistoryReport) -> PriceHistoryOut:
         ],
         days=[
             PriceDayOut(
-                day=d.day, price=d.price, price_day=d.price_day, source=d.source.value, pmc=d.pmc
+                day=d.day,
+                price=d.price,
+                price_day=d.price_day,
+                source=d.source.value,
+                pmc=d.pmc,
+                quantity=d.quantity,
+                value=d.value,
+                value_partial=d.value_partial,
             )
             for d in h.days
         ],
@@ -633,16 +649,17 @@ def _price_history_out(report: PriceHistoryReport) -> PriceHistoryOut:
         ],
         pmc_unavailable=list(h.pmc_unavailable),
         adjusted_suspect=h.adjusted_suspect,
+        value_currency=h.value_currency,
+        value_unavailable=list(h.value_unavailable),
     )
 
 
-ValueRangeQuery = Annotated[ValueRange, Query(alias="range")]
-PriceRangeQuery = Annotated[PriceRange, Query(alias="range")]
+RangeQuery = Annotated[HistoryRange, Query(alias="range")]
 
 
 @router.get("/portfolio/history")
 def portfolio_history_route(
-    auth: CurrentAuth, db: DbSession, request: Request, at: Now, range_: ValueRangeQuery = "1Y"
+    auth: CurrentAuth, db: DbSession, request: Request, at: Now, range_: RangeQuery = "1Y"
 ) -> ValueHistoryOut:
     """The securities of every account against their invested capital over the range, in
     the reporting currency, each point at that day's rate (§9, §13, D-203, D-204)."""
@@ -657,7 +674,7 @@ def account_history_route(
     db: DbSession,
     request: Request,
     at: Now,
-    range_: ValueRangeQuery = "1Y",
+    range_: RangeQuery = "1Y",
 ) -> ValueHistoryOut:
     """One account's securities against their invested capital, in its currency (D-204)."""
     account = owned_account(db, auth, account_id)
@@ -673,13 +690,16 @@ def portfolio_asset_history_route(
     db: DbSession,
     request: Request,
     at: Now,
-    range_: PriceRangeQuery = "1Y",
+    range_: RangeQuery = "1Y",
 ) -> PriceHistoryOut:
     """A security's price over every account, with the average cost and the trades (D-204)."""
     asset = visible_asset(db, auth, asset_id)
     rows = list_accounts(db, auth.user.id)
     market = _market(request, db)
-    report = asset_price_history_report(db, auth.user.id, rows, asset, at.date(), range_, market)
+    currency = auth.user.reporting_currency
+    report = asset_price_history_report(
+        db, auth.user.id, rows, asset, at.date(), range_, market, currency
+    )
     return _price_history_out(report)
 
 
@@ -691,7 +711,7 @@ def account_asset_history_route(
     db: DbSession,
     request: Request,
     at: Now,
-    range_: PriceRangeQuery = "1Y",
+    range_: RangeQuery = "1Y",
 ) -> PriceHistoryOut:
     """A security's price in one account (D-204); 200 with nothing in it when the account
     holds no transaction of it."""
@@ -699,6 +719,6 @@ def account_asset_history_route(
     asset = visible_asset(db, auth, asset_id)
     market = _market(request, db)
     report = asset_price_history_report(
-        db, auth.user.id, [account], asset, at.date(), range_, market
+        db, auth.user.id, [account], asset, at.date(), range_, market, account.currency
     )
     return _price_history_out(report)

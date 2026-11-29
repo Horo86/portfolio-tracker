@@ -48,9 +48,9 @@ from portfolio_tracker.services.reports import valuation_day
 
 T = TransactionType
 
-# The ranges (D-204): the value of a view over all six, the price of a security over three.
-ValueRange = Literal["1M", "6M", "1Y", "3Y", "5Y", "MAX"]
-PriceRange = Literal["6M", "1Y", "MAX"]
+# The ranges (D-204): the value of a view and, since D-209, the price of a security over the
+# same six, so the two charts cannot drift apart.
+HistoryRange = Literal["1M", "6M", "1Y", "3Y", "5Y", "MAX"]
 DEFAULT_RANGE = "1Y"
 
 # A split recorded this recently may still be ahead of the provider's rescale (D-201 (7)).
@@ -309,28 +309,38 @@ def asset_price_history_report(
     today: date,
     name: str,
     market: MarketState,
+    value_currency: str,
 ) -> PriceHistoryReport:
     """The price chart of one already visibility-checked security over the accounts in view
-    (in the holdings list's order). With no transaction of it in view, the answer is empty:
-    no point, no day, no flag, and nothing is read."""
+    (in the holdings list's order), with the value of the position in `value_currency` (the
+    reporting currency over every account, the account's in one, D-209). With no transaction
+    of it in view, the answer is empty: no point, no day, no flag, and nothing is read."""
     day = valuation_day(db, owner_id, today)
     start = range_start(name, day)
     in_view = _history_accounts(db, owner_id, rows)
     trades = [tx for a in in_view for tx in a.transactions if tx.asset_id == asset.id]
     if not trades:
-        empty = AssetPriceHistory(asset.id, day, Step.DAY, (), (), (), (), (), (), False)
+        empty = AssetPriceHistory(
+            asset.id, day, Step.DAY, (), (), (), (), (), (), False, value_currency
+        )
         return PriceHistoryReport(name, start, asset, empty, NO_FLAGS)
     engine_asset = mapping.to_engine_asset(asset)
     trade_days = {tx.trade_date for tx in trades if tx.type in (T.BUY, T.SELL) and tx.unit_price}
+    # The value needs the quote currency to each holding account's, each to `value_currency`.
+    holding = {a.currency for a in in_view if any(tx.asset_id == asset.id for tx in a.transactions)}
+    currencies = (holding | {asset.quote_currency, value_currency}) - {FX_BASE}
 
     def run(load_from: date, step: Step) -> AssetPriceHistory:
         series = prices.sampled_closes(
             db, owner_id, {asset.id}, start=load_from, end=day, step=step, trade_days=trade_days
         )[asset.id]
+        rates = FxRates(fx.sampled_rates(db, currencies, start=load_from, end=day, step=step))
         return asset_price_history(
             engine_asset,
             in_view,
             PriceHistory(series.closes, series.manual_days),
+            fx=rates,
+            value_currency=value_currency,
             start=start,
             valuation_day=day,
         )
