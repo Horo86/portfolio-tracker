@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { PriceHistory } from "./api/types";
 import { dayOf } from "./historyChart";
 import {
+  BOTTOM_LIFT,
+  BOTTOM_SIZE,
   DEFAULT_PRICE_RANGE,
   daySource,
   lineData,
@@ -160,6 +162,37 @@ describe("the axes and the pointer", () => {
     expect(build(many, 390).xAxis.axisLabel.customValues).toHaveLength(5);
     expect(build(many, 1100).xAxis.axisLabel.customValues).toHaveLength(7);
     expect(build(many, 320).xAxis.axisLabel.formatter(t("2026-09-01"))).toBe("1 set");
+  });
+
+  it("starts the axis at the first trade when it comes before the first sample day (WEEK, MONTH)", () => {
+    // MAX on a weekly series: the purchase on Wednesday 8 January, the first Sunday the 12th.
+    const days = [
+      { ...DAYS[0], day: "2025-01-12" },
+      { ...DAYS[1], day: "2025-01-19" },
+    ];
+    const markers = [
+      { ...PRICE_HISTORY.markers[0], day: "2025-01-08" },
+      { ...PRICE_HISTORY.markers[0], day: "2025-01-15", kind: "INCOME" as const, price: null },
+    ];
+    const option = build({ step: "WEEK", days, markers, first_day: "2025-01-12" });
+    expect(option.xAxis).toMatchObject({ min: t("2025-01-08"), max: t("2025-01-19") });
+    expect(option.xAxis.axisLabel.customValues[0]).toBe(t("2025-01-08"));
+    const buy = seriesOf(option).find((s) => s.symbol === "triangle") as Series;
+    expect(buy.data).toEqual([[t("2025-01-08"), 95.5]]); // on its own day, not at the edge
+    // The lines still start on the first sample day.
+    const cost = seriesOf(option).find((s) => s.step === "end") as Series;
+    expect(cost.data[0][0]).toBe(t("2025-01-12"));
+    // With every trade inside the sample days the axis is as before.
+    expect(build().xAxis.min).toBe(t("2026-10-01"));
+  });
+
+  it("lifts the bottom row of trades clear of the axis line, a little larger", () => {
+    const row = seriesOf(build()).filter((s) => s.yAxisIndex === 1 && s.symbol !== "none");
+    expect(row.map((s) => s.symbol)).toEqual(["circle", "diamond"]);
+    for (const s of row) {
+      expect(s).toMatchObject({ symbolSize: BOTTOM_SIZE, symbolOffset: [0, -BOTTOM_LIFT] });
+    }
+    expect(BOTTOM_LIFT - BOTTOM_SIZE / 2).toBeGreaterThanOrEqual(6); // its lowest point 6 px up
   });
 
   it("gives the pointer every sample day on the hidden axis, and no tooltip, zoom or visual map", () => {

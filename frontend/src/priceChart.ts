@@ -98,6 +98,10 @@ export const MARKER_SHAPES = {
 const MARKER_KINDS = ["BUY", "SELL", "INCOME", "SPLIT"] as const;
 const DASH = [6, 4]; // the dashed stretches differ by their dash, not only by colour
 const BOTTOM = 1; // the hidden axis of the sample days and of the trades without a price
+// The bottom row of trades: a little larger and lifted clear of the axis line (its centre
+// this many pixels above the baseline), so the ◆ and the ● read on every theme.
+export const BOTTOM_SIZE = 14;
+export const BOTTOM_LIFT = 14;
 
 const isoOf = (time: number) => new Date(time).toISOString().slice(0, 10);
 
@@ -159,10 +163,15 @@ export function priceChart(
 ) {
   const { days, points, markers } = history;
   const times = days.map((d) => dayOf(d.day));
-  const first = times[0] ?? 0;
   const lastTime = times[times.length - 1] ?? 0;
+  // The axis starts at the earlier of the first sample day and the first trade: on a WEEK or
+  // MONTH series the first purchase comes before the first Sunday or month end, and a trade
+  // sits on its own day, never moved to the edge (D-207 (5)); the lines then start later.
+  const first = Math.min(times[0] ?? 0, ...markers.map((m) => dayOf(m.day)));
   const short = lastTime - first <= SHORT_SPAN_DAYS * 86_400_000;
-  const labelled = labelIndices(days.length, labelCount(width)).map((i) => times[i]);
+  const labelled = labelIndices(days.length, labelCount(width)).map((i) =>
+    i === 0 ? first : times[i],
+  );
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   const [price, pmc] = [theme.colors[0], theme.colors[1]];
   const runs = lineData(history);
@@ -208,11 +217,11 @@ export function priceChart(
       data,
       symbol: shape.symbol,
       symbolRotate: shape.rotate,
-      symbolSize: 12,
+      symbolSize: onAxis ? 12 : BOTTOM_SIZE,
       showSymbol: true,
       showAllSymbol: true,
       clip: false,
-      ...(onAxis ? {} : { symbolOffset: [0, -8] }),
+      ...(onAxis ? {} : { symbolOffset: [0, -BOTTOM_LIFT] }),
       lineStyle: { color, width: 0, opacity: 0 },
       itemStyle: { color, borderColor: theme.surface, borderWidth: 1.5, opacity: 1 },
     });
