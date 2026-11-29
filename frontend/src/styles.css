@@ -2161,6 +2161,53 @@ h1 + .state-card {
   white-space: nowrap;
 }
 
+/* The price chart of a security's page (D-207): the history card's look, a readout of two
+   lines (the source of the price says more than a figure), the trades told apart by shape in
+   the legend and the trades table, the dashed stretches by their dash. */
+.price-card {
+  --history-readout-height: 4.6rem;
+}
+
+.price-key-dashed {
+  height: 0;
+  border-top: 3px dashed var(--chart-1);
+  border-radius: 0;
+}
+
+.price-marker {
+  display: inline-block;
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.price-marker-buy,
+.price-marker-sell {
+  background: var(--chart-3);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.price-marker-sell {
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.price-marker-income {
+  border-radius: 50%;
+  background: var(--chart-4);
+}
+
+.price-marker-split {
+  background: var(--chart-4);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.price-trades-heading {
+  margin: 16px 0 4px;
+  font-size: 1rem;
+}
+
 .swatch {
   display: inline-block;
   width: 10px;

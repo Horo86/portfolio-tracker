@@ -529,6 +529,11 @@
     align-items: flex-start;
   }
 
+  /* The price chart's readout says its source in words: room for them on more lines. */
+  .price-card {
+    --history-readout-height: 7.2rem;
+  }
+
   .range-tabs {
     gap: 2px;
     padding: 2px;
