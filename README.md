@@ -2,7 +2,7 @@
 
 A self-hosted, open-source investment tracker for private investors. It answers one question: **"How are my investments performing?"** with a clear, jargon-free dashboard. ETFs, stocks and bonds across several broker accounts, in one app that runs on your own computer, server or NAS. It only monitors: it never trades.
 
-![Dashboard: total value, invested capital and net gain cards, the table of where the gain comes from, and the allocation by type and by currency](docs/images/dashboard.png)
+![Dashboard: total value, invested capital and net gain cards, and the value over time card with the value of the securities and the invested capital](docs/images/dashboard.png)
 
 ## What you can do
 - **Keep all your broker accounts in one place,** each in its own currency, and see the whole portfolio in your reporting currency.
@@ -24,7 +24,7 @@ A self-hosted, open-source investment tracker for private investors. It answers 
 On a phone, light and dark:
 
 <p align="center">
-  <img src="docs/images/phone-dashboard.png" alt="Phone, light theme: the dashboard's total value, invested capital and net gain cards, with the menu bar at the bottom of the screen (invented demo data)" width="260">
+  <img src="docs/images/phone-dashboard.png" alt="Phone, light theme: the dashboard's total value, invested capital and net gain cards and the top of the value over time card, with the menu bar at the bottom of the screen (invented demo data)" width="260">
   <img src="docs/images/phone-dashboard-dark.png" alt="Phone, dark theme: the donut chart of how the money is spread and the table of the allocation by type (invented demo data)" width="260">
   <img src="docs/images/phone-holdings.png" alt="Phone, light theme: the holdings list as cards, with quantity, average cost, last price, value and gross and net gain (invented demo data)" width="260">
 </p>

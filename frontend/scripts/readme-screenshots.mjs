@@ -43,6 +43,8 @@ async function main() {
     const context = await browser.newContext({
       baseURL: BASE,
       viewport: { width: 1440, height: 900 },
+      // Charts drawn at once in their final state (they honour it): never caught mid-animation.
+      reducedMotion: "reduce",
       locale: "en-GB",
       timezoneId: "UTC",
     });
@@ -80,6 +82,7 @@ async function main() {
         isMobile: true,
         hasTouch: true,
         colorScheme: scheme,
+        reducedMotion: "reduce",
         locale: "en-GB",
         timezoneId: "UTC",
       });
