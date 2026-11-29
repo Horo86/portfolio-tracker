@@ -23,26 +23,15 @@
     "summary": "Dal {{from}} al {{to}} il prezzo nei totali è passato da {{priceFrom}} a {{priceTo}}.",
     "valueSummary": "Valore della posizione dal {{from}} al {{to}}: da {{valueFrom}} a {{valueTo}}.",
     "extremes": "Prezzo più basso {{low}} il {{lowDay}}, più alto {{high}} il {{highDay}}.",
-    "table": {
-      "caption": "Prezzo nei totali, giorno per giorno",
-      "price": "Prezzo nei totali",
-      "source": "Fonte",
-      "sources": {
-        "close": "Chiusura",
-        "lastClose": "Chiusura del {{day}}",
-        "stale": "Ultimo prezzo noto, del {{day}}",
-        "manual": "Prezzo a mano",
-        "manualEarlier": "Prezzo a mano del {{day}}",
-        "none": "Nessun prezzo: valutato al costo"
-      }
-    },
     "trades": {
+      "show": "Mostra le operazioni",
       "heading": "Operazioni nel periodo",
       "kind": "Operazione",
       "account": "Conto",
       "price": "Prezzo",
       "split": "Frazionamento {{ratio}}",
-      "splitNote": "Prezzi in quote di oggi, dopo i frazionamenti."
+      "splitNote": "Prezzi in quote di oggi, dopo i frazionamenti.",
+      "none": "Nessuna operazione in questo periodo."
     },
     "notes": {
       "suspect": "In alcuni giorni dei tuoi acquisti o vendite la fonte dà prezzi lontani da quelli pagati: può averli rettificati per un'operazione sul titolo che l'app non conosce (per esempio una scissione), o manca un frazionamento. I valori passati di questo titolo possono essere sbagliati.",

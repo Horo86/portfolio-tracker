@@ -78,7 +78,7 @@ async function openTables(region: HTMLElement) {
   });
   details.open = true;
   fireEvent(details, new Event("toggle"));
-  return within(region).findByRole("table", { name: "Price in the totals, day by day" });
+  return within(region).findByRole("table", { name: "Trades in this period" });
 }
 
 describe("the price chart card (D-207)", () => {
@@ -256,27 +256,36 @@ describe("the readout, by the source of the price (D-207)", () => {
   });
 });
 
-describe("the tables (D-207)", () => {
-  it("every sample day with its price, source and average cost, stale rows marked", async () => {
+describe("the trades, in a box that scrolls (D-207, D-209)", () => {
+  it("lists only the trades, behind its own toggle: no table of the sample days", async () => {
+    page();
+    renderApp(`/holdings/${ID}`);
+    const region = await drawn();
+    expect(within(region).getByText("Show the trades")).toBeInTheDocument();
+    await openTables(region);
+    expect(within(region).getAllByRole("table")).toHaveLength(1);
+    expect(within(region).queryByRole("table", { name: /day by day/ })).toBeNull();
+    expect(within(region).queryByText(/^• = /)).toBeNull();
+  });
+
+  it("puts the trades in a named region a keyboard can reach and scroll", async () => {
     page();
     renderApp(`/holdings/${ID}`);
     const region = await drawn();
     const table = await openTables(region);
-    const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows).toHaveLength(DAYS.length);
-    expect(rows.map((r) => within(r).getAllByRole("cell")[1].textContent)).toEqual([
-      "No price: valued at cost",
-      "Close",
-      "Close of Oct 2, 2026",
-      "Close",
-      "Last known price, of Oct 5, 2026 •out of date",
-      "Close",
-      "Manual price",
-      "Manual price of Oct 20, 2026",
-    ]);
-    expect(rows[0]).toHaveTextContent("Oct 1, 2026—No price: valued at cost—");
-    expect(rows.at(-1)).toHaveTextContent("Oct 24, 2026€104.00Manual price of Oct 20, 2026€95.50");
-    expect(within(region).getByText("• = some prices or rates were not up to date that day.")).toBeInTheDocument();
+    const box = within(region).getByRole("region", { name: "Trades in this period" });
+    expect(box).toHaveClass("history-scroll");
+    expect(box).toHaveAttribute("tabindex", "0");
+    expect(box).toContainElement(table);
+    expect(within(region).getByRole("heading", { level: 3, name: "Trades in this period" })).not.toBe(box);
+  });
+
+  it("says when the range has no trade, with no toggle", async () => {
+    page({ markers: [] });
+    renderApp(`/holdings/${ID}`);
+    const region = await drawn();
+    expect(within(region).getByText("No trades in this period.")).toBeInTheDocument();
+    expect(region.querySelector("details")).toBeNull();
   });
 
   it("every trade drawn, with its price in today's units, the split's ratio and its note", async () => {
@@ -364,8 +373,9 @@ describe("the notes, each from its own field (D-207)", () => {
     expect(series.some((s) => s.symbol === "triangle")).toBe(true);
   });
 
-  it("one day: no chart, the one-day note, the readout and a table of one row", async () => {
-    page({ days: [DAYS[1]], points: [PRICE_HISTORY.points[0]], segments: [], markers: [], stale: [] });
+  it("one day: no chart, the one-day note, the readout and the trade of that day", async () => {
+    const markers = [{ ...PRICE_HISTORY.markers[0], day: DAYS[1].day }];
+    page({ days: [DAYS[1]], points: [PRICE_HISTORY.points[0]], segments: [], markers, stale: [] });
     renderApp(`/holdings/${ID}`);
     const region = await card();
     await waitFor(() => expect(readout(region)).toHaveTextContent("Oct 2, 2026 · Close €100.00"));
@@ -434,7 +444,7 @@ describe("the states (D-207)", () => {
     expect(readout(region).querySelector(".history-readout-main")).toHaveTextContent(
       "14 ott 2026 · nessun dato in questo giorno · nei totali: 101,25 € (ultimo prezzo noto, del 5 ott 2026)",
     );
-    expect(within(region).getByText("Mostra i dati in tabella")).toBeInTheDocument();
+    expect(within(region).getByText("Mostra le operazioni")).toBeInTheDocument();
     expect(region.querySelector(".history-legend")).toHaveTextContent(
       "Tratteggiato: prezzo a mano o non aggiornato",
     );
