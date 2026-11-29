@@ -521,6 +521,12 @@ def test_e15_a_split_on_the_value_series_and_the_price_chart() -> None:
         (MarkerKind.SPLIT, None),
     ]
     assert not chart.adjusted_suspect
+    # The value of the position on the price chart (D-209): the same figures, in today's units.
+    held = {p.day: (p.quantity, p.value) for p in chart.days}
+    assert held[bought] == (d("20"), d("1000.00"))
+    assert held[date(2026, 5, 29)] == (d("20"), d("1040.00"))
+    assert held[split_day] == (d("20"), d("1050.00"))
+    assert held[end] == (d("20"), d("1100.00"))
 
     # A reverse split 2:3: the quantity in today's units is rounded once (§0).
     b = etf()
@@ -573,3 +579,24 @@ def test_e16_fx_day_by_day() -> None:
     )
     assert own.points[0].day == jan[4] and own.start_currency is None  # USD in USD: no rate
     assert own.points[0].securities == d("1000.00")
+
+    # The price chart's value of the position (D-209): over all accounts in EUR, from the
+    # range's first day; nothing held before 5 Jan, no USD rate before 7 Jan (partial).
+    chart = asset_price_history(
+        x,
+        [account],
+        closes,
+        fx=fx,
+        value_currency="EUR",
+        start=date(2026, 1, 1),
+        valuation_day=jan[14],
+    )
+    value = {p.day: (p.value, p.value_partial) for p in chart.days}
+    assert [value[day] for day in jan[0:4]] == [(None, False)] * 4
+    assert value[jan[4]] == value[jan[5]] == (None, True)
+    assert value[jan[6]] == (d("808.00"), False)
+    assert value[jan[7]] == value[jan[8]] == (d("850.00"), False)
+    assert value[jan[13]] == (d("866.66666667"), False)
+    assert value[jan[14]] == (d("800.00"), False)
+    in_usd = asset_price_history(x, [account], closes, start=None, valuation_day=jan[14])
+    assert in_usd.value_currency == "USD" and in_usd.days[0].value == d("1000.00")

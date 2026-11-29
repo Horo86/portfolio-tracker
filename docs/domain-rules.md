@@ -189,6 +189,7 @@ The engine computes the series on request (`engine/history.py`); nothing is stor
   - **On each sample day** the chart also gives the price the totals used, with its date and its source: provider, manual, stale (a provider close more than 5 days old) or none (valued at cost).
   - **Average cost** = cost basis ÷ (quantity × F) in the quote unit, summed over the accounts in view, only when every one of them holds the security in its quote currency.
   - **Trades** are markers only (purchase, sale, dividend or coupon, split), at their unit price ÷ F when the account currency is the quote currency. They never shape the line.
+  - **The value of the position** (D-209) on each sample day: the quantity held over the accounts in view, in today's share units (quantity × F), and its value with the summary's own rules: each account's position valued as on that day (a provider close with the quantity × F, a manual price converted, no price → at cost, D-46), in the account currency at that day's rate, then summed over the accounts as the holdings list sums them (each part converted to the reporting currency at that day's rate; an account with no rate is left out, D-73). It is in the view's currency: the account's for one account, the reporting currency over all accounts. No value before the first purchase in view; 0 once everything is sold; none when no part can be converted, and **partial** when some part cannot; the currencies with no rate at all are named. A bond's value is nominal × price ÷ 100, a pence price ÷ 100 (§2). On the valuation day it equals the holding's value in the holdings list.
   - **Detected note.** Only for stocks and ETFs quoted in the account currency's own unit (never a bond, never pence: `units.compatible` with factor 1), on the trade days that have a provider close of that day (never a manual or carried price). The note shows when a unit price ÷ F is more than 25 % from the close on at least two trade days, or more than 40 % on one. It suggests an adjustment the app does not know (a spin-off, for example) or a split that was not recorded (D-201 (8)).
 
 Examples E14 (through the history engine), E15 and E16.
@@ -266,7 +267,7 @@ A manual price **21.00** entered on 25 May, after both splits, is the newest pri
 
 **E15 — A split on the value series and the price chart (§13, D-203).** Account EUR, an ETF with provider closes in today's share units. BUY 10 @ 100.00 on 2 Mar 2026, gross 1000.00. Split 2:1 on 1 Jun → 20 shares. Stored closes: 50.00 on 2 Mar, 52.00 on 29 May, 52.50 on 1 Jun, 55.00 on 30 Jun; valuation day 30 Jun.
 Value on 2 Mar: the quantity held then in today's units, 10 × 2/1 = 20, × 50.00 = **1000.00** (without F: 500.00, wrong by the ratio). On 29 May 20 × 52.00 = **1040.00**; on 1 Jun (the split applies first, F = 1) 20 × 52.50 = **1050.00**; on 30 Jun **1100.00**, the summary's figure. Invested capital 1000.00 on every point.
-Price chart: the line is the stored closes; average cost 1000.00 ÷ (10 × 2) = **50.00** before the split and 1000.00 ÷ 20 = **50.00** after it; the purchase marker at 100.00 ÷ 2 = **50.00**; no detected note (0 % from the close).
+Price chart: the line is the stored closes; average cost 1000.00 ÷ (10 × 2) = **50.00** before the split and 1000.00 ÷ 20 = **50.00** after it; the purchase marker at 100.00 ÷ 2 = **50.00**; no detected note (0 % from the close). The value of the position (D-209) is the value series' figures, with the quantity **20** in today's units on every day: **1000.00**, **1040.00**, **1050.00**, **1100.00**.
 A reverse split 2:3 instead: BUY 10, gross 300.00, close 45.00 in today's units. The quantity in today's units 10 × 2/3 = **6.66666667** (§0), value **300.00000015** (300.00), average cost 300.00 ÷ 6.66666667 = **44.99999998** (45.00).
 
 **E16 — FX day by day (§9, §13).** Reporting currency EUR; a USD account: DEPOSIT 1100.00 and BUY 10 of a USD ETF, gross 1000.00, on 5 Jan 2026. Closes 100.00 (5 Jan), 101.00 (7 Jan), 102.00 (8 Jan), 104.00 (14 and 15 Jan). EUR/USD: first rate 1.25 on 7 Jan, 1.20 on 8 Jan, 1.30 on 15 Jan. Range from 1 Jan, valuation day 15 Jan.
@@ -280,6 +281,7 @@ The series starts on **7 Jan**, the first day with a USD rate (note: "the first 
 | 15 Jan | 1.30 | 1040.00 / 1.30 = **800.00** | 76.92307692 | 769.23076923 |
 
 The stale range is 14 Jan to 14 Jan. From 9 to 13 Jan the rate of 8 Jan is 1 to 5 days old: not stale. The account's own series, in USD, needs no rate and starts on 5 Jan (1000.00).
+The price chart of the ETF over all accounts, in EUR (D-209), starts on the range's first day: no value from 1 to 4 Jan (nothing held), none and **partial** on 5 and 6 Jan (no USD rate yet: the account is left out), then the same figures as the securities above: **808.00**, **850.00** (also on 9 Jan, the close and the rate of 8 Jan), **866.66666667**, **800.00**. In the account alone, in USD, the value on 5 Jan is **1000.00**.
 
 ## 17. Open items (to define when the related feature is built)
 
