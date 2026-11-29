@@ -28,34 +28,25 @@ function leaves(node: unknown, prefix = ""): [string, string][] {
 }
 
 const values = (text: string, date: string) =>
-  Object.fromEntries(
-    [...text.matchAll(/\{\{\s*(\w+)/g)].map((m) => [m[1], date]),
-  );
+  Object.fromEntries([...text.matchAll(/\{\{\s*(\w+)/g)].map((m) => [m[1], date]));
 
 beforeAll(() => {
-  for (const texts of ITALIAN)
-    i18n.addResourceBundle("it", "translation", texts, true, false);
-  for (const texts of ENGLISH)
-    i18n.addResourceBundle("en", "translation", texts, true, false);
+  for (const texts of ITALIAN) i18n.addResourceBundle("it", "translation", texts, true, false);
+  for (const texts of ENGLISH) i18n.addResourceBundle("en", "translation", texts, true, false);
 });
 
 describe("Italian dates after a preposition", () => {
-  const t = (key: string, options: object = {}) =>
-    i18n.t(key, { lng: "it", ...options });
+  const t = (key: string, options: object = {}) => i18n.t(key, { lng: "it", ...options });
 
-  it.each(["8 set 2026", "11 nov 2026"])(
-    "never leave 'il %s' in any text",
-    (date) => {
-      const left: string[] = [];
-      for (const [key, text] of ITALIAN.flatMap((texts) => leaves(texts))) {
-        if (!text.includes("{{")) continue;
-        const out = t(key, values(text, date));
-        if (/\b(il|del|al|dal|nel|sul)\s+(8|11)\s/i.test(out))
-          left.push(`${key}: ${out}`);
-      }
-      expect(left).toEqual([]);
-    },
-  );
+  it.each(["8 set 2026", "11 nov 2026"])("never leave 'il %s' in any text", (date) => {
+    const left: string[] = [];
+    for (const [key, text] of ITALIAN.flatMap((texts) => leaves(texts))) {
+      if (!text.includes("{{")) continue;
+      const out = t(key, values(text, date));
+      if (/\b(il|del|al|dal|nel|sul)\s+(8|11)\s/i.test(out)) left.push(`${key}: ${out}`);
+    }
+    expect(left).toEqual([]);
+  });
 
   it("read as Italian wants for the history and price charts", () => {
     expect(
@@ -64,26 +55,20 @@ describe("Italian dates after a preposition", () => {
         securities: "1 €",
         invested: "2 €",
       }),
-    ).toBe(
-      "L'8 set 2026 il valore dei titoli era 1 € e il capitale investito 2 €.",
-    );
+    ).toBe("L'8 set 2026 il valore dei titoli era 1 € e il capitale investito 2 €.");
     expect(
       t("history.notes.stale", {
         from: "8 set 2026",
         to: "11 nov 2026",
       }).startsWith("Dall'8 set 2026 all'11 nov 2026 "),
     ).toBe(true);
-    expect(
-      t("history.notes.fxStart", { day: "11 nov 2026", currency: "USD" }),
-    ).toBe(
+    expect(t("history.notes.fxStart", { day: "11 nov 2026", currency: "USD" })).toBe(
       "Il grafico parte dall'11 nov 2026, il primo giorno con un cambio per USD.",
     );
     expect(t("history.step.WEEK", { day: "8 set 2026" })).toBe(
       "Un punto per settimana (la domenica), dall'8 set 2026.",
     );
-    expect(t("priceHistory.readout.lastCloseOf", { day: "8 set 2026" })).toBe(
-      "(dell'8 set 2026)",
-    );
+    expect(t("priceHistory.readout.lastCloseOf", { day: "8 set 2026" })).toBe("(dell'8 set 2026)");
   });
 
   it("read as Italian wants for the holdings and the warnings", () => {
@@ -116,9 +101,7 @@ describe("Italian dates after a preposition", () => {
     expect(t("history.step.WEEK", { day: "1 set 2026" })).toBe(
       "Un punto per settimana (la domenica), dal 1 set 2026.",
     );
-    expect(t("priceHistory.readout.lastCloseOf", { day: "18 set 2026" })).toBe(
-      "(del 18 set 2026)",
-    );
+    expect(t("priceHistory.readout.lastCloseOf", { day: "18 set 2026" })).toBe("(del 18 set 2026)");
   });
 
   it("leave English as it is", () => {
@@ -132,8 +115,6 @@ describe("Italian dates after a preposition", () => {
   });
 
   it("leave a call with returnObjects as it is", () => {
-    expect(t("history.step", { returnObjects: true })).toEqual(
-      historyIt.history.step,
-    );
+    expect(t("history.step", { returnObjects: true })).toEqual(historyIt.history.step);
   });
 });

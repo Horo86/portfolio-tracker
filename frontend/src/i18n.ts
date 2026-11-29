@@ -48,11 +48,8 @@ export async function changeLanguage(language: Language): Promise<void> {
   }
   // The screens' own texts already in use come in the new language too, so the screen does
   // not wait for them after the switch. One that cannot be loaded is asked again by its hook.
-  await Promise.allSettled(
-    [...extraTexts.keys()].map((texts) => loadTexts(texts, language)),
-  );
-  if (wanted === language && i18n.language !== language)
-    await i18n.changeLanguage(language);
+  await Promise.allSettled([...extraTexts.keys()].map((texts) => loadTexts(texts, language)));
+  if (wanted === language && i18n.language !== language) await i18n.changeLanguage(language);
 }
 
 // Texts that only some screens need (two-factor authentication), a chunk of their own per
@@ -66,10 +63,7 @@ type Tracked = Promise<void> & { status?: "fulfilled" };
 const extraTexts = new Map<ScreenTexts, Map<Language, Tracked>>();
 
 /** Loads a screen's texts in `language`, once, after the language's own texts. */
-export function loadTexts(
-  texts: ScreenTexts,
-  language: Language,
-): Promise<void> {
+export function loadTexts(texts: ScreenTexts, language: Language): Promise<void> {
   const byLanguage = extraTexts.get(texts) ?? new Map<Language, Tracked>();
   extraTexts.set(texts, byLanguage);
   let loading = byLanguage.get(language);
@@ -99,9 +93,7 @@ export function useScreenTexts(texts: ScreenTexts): void {
 }
 
 /** The texts of `language`, or of the other language when they cannot be loaded. */
-async function firstTexts(
-  language: Language,
-): Promise<{ language: Language; texts: object }> {
+async function firstTexts(language: Language): Promise<{ language: Language; texts: object }> {
   const order = [language, ...LANGUAGES.filter((other) => other !== language)];
   for (const candidate of order) {
     try {

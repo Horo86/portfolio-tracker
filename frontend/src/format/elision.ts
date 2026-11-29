@@ -17,8 +17,7 @@ const PATTERN = new RegExp(
 /** "il 8 set" → "l'8 set", "Dal 8 al 11 nov" → "Dall'8 all'11 nov"; anything else unchanged. */
 export function elideItalianDates(text: string): string {
   return text.replace(PATTERN, (_match, word: string, day: string) => {
-    const elided =
-      word.toLowerCase() === "il" ? (word === "Il" ? "L" : "l") : `${word}l`;
+    const elided = word.toLowerCase() === "il" ? (word === "Il" ? "L" : "l") : `${word}l`;
     return `${elided}'${day}`;
   });
 }
