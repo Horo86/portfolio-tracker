@@ -168,6 +168,12 @@ async function accountCard(page: Page, name: string) {
 
 // --- The scenario -----------------------------------------------------------------------
 
+/** The holding page's own "Prezzi a mano" button: the price chart's "no price" note links there
+ * too (D-207 (8)), and right after a price is saved it may still show from the chart's answer
+ * before it, until the refetch (D-209 check). */
+const manualPricesButton = (page: Page) =>
+  page.getByRole("link", { name: "Prezzi a mano", exact: true }).and(page.locator(".button"));
+
 test("the acceptance path, parts A to I, N and O", async ({ page, browser }) => {
   test.setTimeout(10 * 60_000);
   rmSync(DATA, { recursive: true, force: true });
@@ -858,7 +864,7 @@ test("the acceptance path, parts A to I, N and O", async ({ page, browser }) => 
     await openHolding("Esempio BTP Test");
     await expect(page.getByText("Senza ISIN: solo prezzi a mano.")).toBeVisible();
     await expect(page.getByRole("link", { name: "Inserisci un prezzo a mano" })).toBeVisible();
-    await page.getByRole("link", { name: "Prezzi a mano", exact: true }).click();
+    await manualPricesButton(page).click();
     await expect(page.getByRole("heading", { name: "Prezzi a mano", level: 1 })).toBeVisible();
     await expect(page.getByText("Esempio BTP Test · Obbligazione · EUR")).toBeVisible();
     const day = page.getByLabel("Data", { exact: true });
@@ -887,7 +893,7 @@ test("the acceptance path, parts A to I, N and O", async ({ page, browser }) => 
     await expect(holdingGain).toContainText("+45,00 €");
 
     // 43
-    await page.getByRole("link", { name: "Prezzi a mano", exact: true }).click();
+    await manualPricesButton(page).click();
     await page.getByRole("button", { name: `Modifica il prezzo del ${shown(TODAY)}` }).click();
     await expect(page.getByLabel("Data", { exact: true })).not.toBeEditable(); // read-only
     await page.getByLabel("Prezzo (% del nominale)").fill("99");
@@ -898,7 +904,7 @@ test("the acceptance path, parts A to I, N and O", async ({ page, browser }) => 
     await expect(holdingGain).toContainText(/.15,00\s€/);
 
     // 44
-    await page.getByRole("link", { name: "Prezzi a mano", exact: true }).click();
+    await manualPricesButton(page).click();
     const remove = page.getByRole("button", { name: `Elimina il prezzo del ${shown(TODAY)}` });
     await remove.click();
     await page.getByRole("dialog").getByRole("button", { name: "Annulla" }).click();
@@ -980,7 +986,7 @@ test("the acceptance path, parts A to I, N and O", async ({ page, browser }) => 
     await expect(page.getByRole("list", { name: "1 titolo senza transazioni" })).toBeFocused();
     await page.getByRole("link", { name: "Apri" }).click();
     await expect(page.getByText("Questo titolo non ha transazioni.")).toBeVisible();
-    await page.getByRole("link", { name: "Prezzi a mano", exact: true }).click();
+    await manualPricesButton(page).click();
     await page.getByLabel("Prezzo (EUR)").fill("55");
     await page.getByRole("button", { name: "Salva prezzo" }).click();
     await expect(status(page, `Prezzo del ${shown(TODAY)} salvato.`)).toBeVisible();
