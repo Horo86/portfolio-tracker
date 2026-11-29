@@ -4,6 +4,8 @@ What changed in each version of Portfolio Tracker, newest first. "Unreleased" co
 
 ## Unreleased
 
+## 1.2.0-rc.1
+
 ### Added
 - The dashboard shows how the value of your securities and your invested capital changed over time, from one month to the whole history.
 - A security's page shows its price over time with your average cost and your purchases, sales and dividends; manual or out-of-date prices are dashed.
