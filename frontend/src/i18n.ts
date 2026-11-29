@@ -2,6 +2,7 @@ import i18n from "i18next";
 import { use } from "react";
 import { initReactI18next, useTranslation } from "react-i18next";
 
+import { elideItalianDates } from "./format/elision";
 import { readPreference } from "./storage";
 
 export const LANGUAGES = ["it", "en"] as const;
@@ -47,8 +48,11 @@ export async function changeLanguage(language: Language): Promise<void> {
   }
   // The screens' own texts already in use come in the new language too, so the screen does
   // not wait for them after the switch. One that cannot be loaded is asked again by its hook.
-  await Promise.allSettled([...extraTexts.keys()].map((texts) => loadTexts(texts, language)));
-  if (wanted === language && i18n.language !== language) await i18n.changeLanguage(language);
+  await Promise.allSettled(
+    [...extraTexts.keys()].map((texts) => loadTexts(texts, language)),
+  );
+  if (wanted === language && i18n.language !== language)
+    await i18n.changeLanguage(language);
 }
 
 // Texts that only some screens need (two-factor authentication), a chunk of their own per
@@ -62,7 +66,10 @@ type Tracked = Promise<void> & { status?: "fulfilled" };
 const extraTexts = new Map<ScreenTexts, Map<Language, Tracked>>();
 
 /** Loads a screen's texts in `language`, once, after the language's own texts. */
-export function loadTexts(texts: ScreenTexts, language: Language): Promise<void> {
+export function loadTexts(
+  texts: ScreenTexts,
+  language: Language,
+): Promise<void> {
   const byLanguage = extraTexts.get(texts) ?? new Map<Language, Tracked>();
   extraTexts.set(texts, byLanguage);
   let loading = byLanguage.get(language);
@@ -92,7 +99,9 @@ export function useScreenTexts(texts: ScreenTexts): void {
 }
 
 /** The texts of `language`, or of the other language when they cannot be loaded. */
-async function firstTexts(language: Language): Promise<{ language: Language; texts: object }> {
+async function firstTexts(
+  language: Language,
+): Promise<{ language: Language; texts: object }> {
   const order = [language, ...LANGUAGES.filter((other) => other !== language)];
   for (const candidate of order) {
     try {
@@ -104,17 +113,39 @@ async function firstTexts(language: Language): Promise<{ language: Language; tex
   return { language, texts: {} }; // none: the keys show, but the app still starts
 }
 
+/** Every Italian text, after interpolation: "dal 8 set" → "dall'8 set" (D-208). Only strings:
+ * a call with `returnObjects` comes back as it is. */
+export const italianElision = {
+  type: "postProcessor" as const,
+  name: "italianElision",
+  process(
+    value: unknown,
+    _key: unknown,
+    options: { lng?: string },
+    translator: { language?: string },
+  ) {
+    const language = options?.lng ?? translator?.language ?? "";
+    return typeof value === "string" && language.startsWith("it")
+      ? elideItalianDates(value)
+      : value;
+  },
+};
+
 /** Settles once the first language's texts are loaded: the app renders after (main.tsx).
  * i18next is set up even when they cannot be loaded. */
 export const i18nReady: Promise<void> = (async () => {
   const { language, texts } = await firstTexts(initialLanguage());
-  await i18n.use(initReactI18next).init({
-    resources: { [language]: { translation: texts } },
-    partialBundledLanguages: true,
-    lng: language,
-    fallbackLng: "en",
-    interpolation: { escapeValue: false },
-  });
+  await i18n
+    .use(initReactI18next)
+    .use(italianElision)
+    .init({
+      resources: { [language]: { translation: texts } },
+      partialBundledLanguages: true,
+      lng: language,
+      fallbackLng: "en",
+      interpolation: { escapeValue: false },
+      postProcess: ["italianElision"],
+    });
 })();
 
 export default i18n;
