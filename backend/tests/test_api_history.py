@@ -329,6 +329,22 @@ def test_markers_splits_and_the_average_cost_in_another_currency(
     assert usd_buy["price"] is None  # the account currency is not the quote currency
 
 
+def test_the_first_purchase_has_its_marker_on_a_weekly_series(client: TestClient, account) -> None:
+    """MAX starts on the first purchase, a Wednesday; the first sample day is the Sunday after,
+    yet the purchase is the first marker and its row (D-203 (8))."""
+    asset = post(client, f"{V1}/assets", MANUAL)
+    buy = tx(client, account, "BUY", "2024-07-10", asset_id=asset["id"], quantity="4",
+             unit_price="25.00", gross_amount="100.00", total_amount="100.00",
+             affects_cash=False)  # fmt: skip
+    price(client, asset, "2024-09-02", "26.00")
+    body = history(client, f"/portfolio/assets/{asset['id']}/history", range="MAX")
+    assert (body["step"], body["first_day"]) == ("WEEK", "2024-07-14")
+    assert [(m["day"], m["kind"], m["price"]) for m in body["markers"]] == [
+        ("2024-07-10", "BUY", "25.00"),
+    ]
+    assert body["markers"][0]["transaction_id"] == buy["id"]
+
+
 def test_the_detected_note_is_forwarded(client: TestClient, account) -> None:
     """Q6: two trade prices more than 25 % from the provider close of their days."""
     etf = post(client, f"{V1}/assets", ETF | {"isin": fake_isin(641)} | {"asset_type": "STOCK"})

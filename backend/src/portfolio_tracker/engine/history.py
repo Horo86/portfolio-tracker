@@ -349,7 +349,8 @@ def _value_history(
         first_rate = fx.first_rate_date(code)
         if first_rate is not None and first_rate > begin:
             begin, start_currency = first_rate, code
-    step, days = sample_days(min(begin, valuation_day), valuation_day)
+    begin = min(begin, valuation_day)
+    step, days = sample_days(begin, valuation_day)
 
     # Every account with transactions is valued, as in the summary: `aggregate` leaves out
     # one without a rate and marks the point partial (D-73).
@@ -652,7 +653,7 @@ def asset_price_history(
         points=tuple(points),
         segments=_segments(points, out, valuation_day),
         days=tuple(out),
-        markers=_markers(asset, holdings, splits, days[0], valuation_day),
+        markers=_markers(asset, holdings, splits, begin, valuation_day),
         stale=_merge(days, [d.source is PriceSource.STALE for d in out]),
         pmc_unavailable=pmc_unavailable,
         adjusted_suspect=_adjusted_suspect(asset, holdings, splits, prices, valuation_day),
@@ -702,6 +703,9 @@ def _markers(
     first: date,
     valuation_day: date,
 ) -> tuple[Marker, ...]:
+    """Every trade from the range's start (`first`, for MAX the first transaction in view) to
+    the valuation day, on every step: a WEEK or MONTH series' first sample day comes after the
+    start, never the first marker (D-203 (8))."""
     markers = []
     for account, txs in holdings:
         for tx in replay_order(txs):

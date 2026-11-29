@@ -362,6 +362,34 @@ def test_weekly_segments_read_the_sample_days() -> None:
     assert chart.stale == (DateRange(date(2025, 3, 9), date(2025, 3, 23)),)
 
 
+def test_every_trade_from_the_range_start_has_its_marker_on_a_weekly_or_monthly_series() -> None:
+    # MAX starts on the first purchase, a Wednesday: the first sample day is the Sunday after,
+    # yet the purchase, and a dividend before that Sunday, are markers (D-203 (8))
+    a = etf()
+    account = _account(
+        buy(a, date(2025, 1, 8), "2", "200", unit_price=d(100)),
+        dividend(a, date(2025, 1, 10), "3"),
+        split(a, date(2025, 3, 5), "2", "1"),
+    )
+    for valuation_day, step in ((date(2026, 11, 28), Step.WEEK), (date(2031, 2, 1), Step.MONTH)):
+        chart = _chart(a, [account], PriceHistory({date(2025, 1, 6): d(99)}), valuation_day)
+        assert chart.step is step and chart.days[0].day > date(2025, 1, 10)
+        assert [(m.day, m.kind, m.price) for m in chart.markers] == [
+            (date(2025, 1, 8), MarkerKind.BUY, d(50)),
+            (date(2025, 1, 10), MarkerKind.INCOME, None),
+            (date(2025, 3, 5), MarkerKind.SPLIT, None),
+        ]
+    # a range that starts later still leaves out the trades before it
+    later = _chart(
+        a,
+        [account],
+        PriceHistory({date(2025, 1, 6): d(99)}),
+        date(2026, 11, 28),
+        start=date(2025, 1, 9),
+    )
+    assert [m.kind for m in later.markers] == [MarkerKind.INCOME, MarkerKind.SPLIT]
+
+
 def test_a_split_converts_the_average_cost_the_markers_and_a_manual_price() -> None:
     a = etf()
     account = _account(
