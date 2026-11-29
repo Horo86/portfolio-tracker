@@ -18,7 +18,9 @@ so no call leaves the machine):
   for the history charts (D-206): a close on every weekday of the asked window from
   `HISTORY_YEARS` years before today to the last weekday before today, from a fixed formula
   of the day (so every answer agrees with the stored days and no rebase happens, D-201),
-  except a hole of `HOLE_WEEKDAYS` weekdays about three months ago: a stale stretch.
+  except a hole of `HOLE_WEEKDAYS` weekdays about three months ago: a stale stretch; and one
+  weekday about `NULL_DAY_DAYS` days ago sent with a null close (Yahoo's shape for a day with
+  no trade), so the price chart can show a null day that breaks nothing (D-207).
 - OpenFIGI knows nothing; Frankfurter has no rates.
 
 The gate: the background job's chart calls for a symbol in `GATED` wait until a file
@@ -65,6 +67,7 @@ HISTORY_SYMBOL = "ZHIS.MI"
 HISTORY_YEARS = 6
 HOLE_START_DAYS = 100  # the hole starts this many days before today
 HOLE_WEEKDAYS = 10
+NULL_DAY_DAYS = 40  # the weekday on or after this many days before today has a null close
 TEXT_SYMBOL = "ZTXT.MI"
 GATED = frozenset({"ZWLD.MI"})
 GATE_SECONDS = 60.0
@@ -108,7 +111,7 @@ class Line:
     def days(self, today: date, params: Mapping[str, str]) -> list[date]:
         return recent_weekdays(today)
 
-    def closes_on(self, days: list[date]) -> list[float]:
+    def closes_on(self, days: list[date]) -> list[float | None]:
         return list(self.closes)
 
     def chart(self, today: date, params: Mapping[str, str]) -> dict:
@@ -151,8 +154,9 @@ class HistoryLine(Line):
             end = datetime.fromtimestamp(int(params["period2"]), UTC).date()
         return [d for d in history_weekdays(today) if max(start, first) <= d <= end]
 
-    def closes_on(self, days: list[date]) -> list[float]:
-        return [history_close(d) for d in days]
+    def closes_on(self, days: list[date]) -> list[float | None]:
+        null = null_weekday(datetime.now(UTC).date())
+        return [None if d == null else history_close(d) for d in days]
 
 
 def history_weekdays(today: date) -> list[date]:
@@ -175,6 +179,14 @@ def hole_weekdays(today: date) -> list[date]:
             hole.append(day)
         day += timedelta(days=1)
     return hole
+
+
+def null_weekday(today: date) -> date:
+    """The weekday of the long series sent with a null close: a timestamp, no price."""
+    day = today - timedelta(days=NULL_DAY_DAYS)
+    while day.weekday() >= 5:
+        day += timedelta(days=1)
+    return day
 
 
 def history_close(day: date) -> float:

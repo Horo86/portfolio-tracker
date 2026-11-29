@@ -67,6 +67,7 @@ for (const { theme, colours, dark } of WALKS) {
     await expectAccessible(page, `holdings, ${theme}`);
     await page.getByRole("link", { name: "Esempio Titolo di Stato 2031" }).click();
     await expect(page.getByRole("region", { name: "Cedole ricevute" })).toBeVisible();
+    await expect(page.locator(".price-card .history-chart svg")).toBeVisible(); // the price chart (D-207)
     await expectAccessible(page, `holding detail, ${theme}`);
     // The edit dialog of a security in use, its locked fields named; nothing is saved.
     await page.getByRole("button", { name: "Modifica titolo" }).click();
@@ -222,7 +223,12 @@ test.describe("on a phone", () => {
     await expectAccessible(page, "phone: holdings");
     await page.getByRole("link", { name: "Esempio Titolo di Stato 2031" }).click();
     await expect(page.getByRole("region", { name: "Cedole ricevute" })).toBeVisible();
+    await expect(page.locator(".price-card .history-chart svg")).toBeVisible();
     await expectAccessible(page, "phone: holding detail");
+    // The price chart's tables, as cards on a phone (D-207).
+    await page.locator(".price-card").getByText("Mostra i dati in tabella", { exact: true }).click();
+    await expect(page.locator(".price-card .history-table table").first()).toBeVisible();
+    await expectAccessible(page, "phone: the price chart's tables");
     await page.getByRole("button", { name: "Modifica titolo" }).click();
     await expectAccessible(page, "phone: edit security dialog");
     await page.keyboard.press("Escape");
@@ -377,6 +383,13 @@ test.describe("on a phone", () => {
     await more(page, "Altro");
     await expectAccessible(page, "phone, dark: the menu");
     await page.keyboard.press("Escape");
+    // A holding's page with its price chart and its tables (D-207).
+    await page.goto("/holdings");
+    await page.getByRole("link", { name: "Esempio Azionario Mondo ETF" }).click();
+    await expect(page.locator(".price-card .history-chart svg")).toBeVisible();
+    await page.locator(".price-card").getByText("Mostra i dati in tabella", { exact: true }).click();
+    await expect(page.locator(".price-card .history-table table").first()).toBeVisible();
+    await expectAccessible(page, "phone, dark: a holding with its price chart");
     for (const path of ["/holdings", "/transactions", "/accounts", "/settings", "/about"]) {
       await page.goto(path);
       await page.waitForLoadState("networkidle");

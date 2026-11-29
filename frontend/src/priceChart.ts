@@ -213,7 +213,7 @@ export function priceChart(
       showAllSymbol: true,
       clip: false,
       ...(onAxis ? {} : { symbolOffset: [0, -8] }),
-      lineStyle: { width: 0, opacity: 0 },
+      lineStyle: { color, width: 0, opacity: 0 },
       itemStyle: { color, borderColor: theme.surface, borderWidth: 1.5, opacity: 1 },
     });
     const withPrice = own.filter(priced).map((m): Pair => [dayOf(m.day), Number(m.price)]);
@@ -229,8 +229,9 @@ export function priceChart(
     showSymbol: false,
     symbol: "none",
     data: times.map((t): Pair => [t, 0]),
-    lineStyle: { width: 0, opacity: 0 },
-    itemStyle: { opacity: 0 },
+    // Unseen, but in the theme's colours like every part (never the library's own palette).
+    lineStyle: { color: theme.muted, width: 0, opacity: 0 },
+    itemStyle: { color: theme.muted, opacity: 0 },
   });
 
   return {

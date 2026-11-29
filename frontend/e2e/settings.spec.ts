@@ -117,6 +117,29 @@ test("the history line redraws in dark when the device switches (D-206)", async 
   expect(invested).toContainEqual([chart2.toLowerCase(), "1.5"]);
 });
 
+test("the price line redraws in dark when the device switches (D-207)", async ({ page }) => {
+  await logIn(page, DEMO);
+  await page.goto("/holdings");
+  await page.getByRole("link", { name: "Esempio Azionario Mondo ETF" }).click();
+  // A security priced by hand: its line is dashed, in --chart-1.
+  const line = page.locator(".price-card .history-chart svg path[stroke-width='2.5'][stroke-dasharray]").first();
+  await expect(line).toHaveCount(1);
+  const light = (await line.getAttribute("stroke"))?.toLowerCase();
+  expect(light).not.toBe("#818cf8");
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "scuro");
+  await expect(line).toHaveAttribute("stroke", /^#818cf8$/i);
+  // The average cost: thinner (1.5 px), in dark --chart-2.
+  const chart2 = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue("--chart-2").trim(),
+  );
+  await expect(page.locator(".price-card .history-chart svg path[stroke-width='1.5']").first()).toHaveAttribute(
+    "stroke",
+    new RegExp(`^${chart2}$`, "i"),
+  );
+});
+
 // After an update a tab may ask for a language chunk that is no longer on the server.
 const ITALIAN_TEXTS = /\/assets\/it-[\w-]+\.js$/;
 
