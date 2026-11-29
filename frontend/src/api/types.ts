@@ -695,3 +695,55 @@ export type ValueHistory = {
   history_pending: boolean;
   history_unverified: number;
 };
+
+/** The price chart's ranges (D-204): "6M", "1Y", and since the first transaction in view. */
+export type PriceRange = "6M" | "1Y" | "MAX";
+
+/** A real price in today's share units and the quote unit (D-201, D-203). */
+export type PricePoint = { day: string; price: DecimalStr; kind: "PROVIDER" | "MANUAL" };
+
+/** A straight line between two consecutive points, or the flat tail after the last one up to
+ * the valuation day (`flat`). */
+export type PriceSegment = { start: string; end: string; style: "SOLID" | "DASHED"; flat: boolean };
+
+/** What the totals used on a sample day, and the average cost (null when nothing is held or
+ * `pmc_unavailable`); NONE: no price, valued at cost (D-46). */
+export type PriceDay = {
+  day: string;
+  price: DecimalStr | null;
+  price_day: string | null;
+  source: "PROVIDER" | "MANUAL" | "STALE" | "NONE";
+  pmc: DecimalStr | null;
+};
+
+/** A transaction of the security in view, never a point of the line. `price`: BUY and SELL
+ * only, in today's units, when the account currency is the quote currency. */
+export type PriceMarker = {
+  day: string;
+  kind: "BUY" | "SELL" | "INCOME" | "SPLIT";
+  account_id: string;
+  transaction_id: string;
+  price: DecimalStr | null;
+  ratio: { new: DecimalStr; old: DecimalStr } | null;
+};
+
+/** `GET /portfolio/assets/{id}/history` and `GET /accounts/{id}/assets/{id}/history` (D-204). */
+export type PriceHistory = {
+  asset_id: string;
+  currency: string; // the quote currency
+  quote_unit: QuoteUnit; // prices and average cost in it (a bond's in % of nominal)
+  valuation_day: string;
+  range: PriceRange;
+  range_start: string | null;
+  step: "DAY" | "WEEK" | "MONTH";
+  first_day: string | null;
+  points: PricePoint[];
+  segments: PriceSegment[];
+  days: PriceDay[];
+  markers: PriceMarker[];
+  stale: DateRange[];
+  pmc_unavailable: string[];
+  adjusted_suspect: boolean;
+  history_pending: boolean;
+  history_unverified: number;
+};

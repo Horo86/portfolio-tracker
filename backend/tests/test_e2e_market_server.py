@@ -24,6 +24,7 @@ from e2e_market_server import (
     history_weekdays,
     hole_weekdays,
     main,
+    null_weekday,
     recent_weekdays,
     settings_from_environment,
 )
@@ -190,7 +191,13 @@ def test_the_long_series_answers_the_window_with_its_hole(market: FakeMarket) ->
     assert tail == whole[-15:] and tail_closes == closes[-15:]
     month, _ = chart(market, {"range": "1mo", "interval": "1d"})
     assert month == [d for d in whole if d >= today - timedelta(31)]
-    assert closes[0] == history_close(whole[0]) and all(c > 0 for c in closes)
+    assert closes[0] == history_close(whole[0])
+    # One weekday about 40 days ago keeps its timestamp with a null close (D-207); every other
+    # close is a price.
+    null = null_weekday(today)
+    assert null in whole and null not in hole and today - null > timedelta(days=20)
+    assert [d for d, c in zip(whole, closes, strict=True) if c is None] == [null]
+    assert all(c > 0 for c in closes if c is not None)
 
 
 def test_the_long_series_links_and_stores_its_closes(client: TestClient) -> None:

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
@@ -13,14 +13,11 @@ import { type HistoryNote, historyNotes, RANGES, readRange, valueChart, writeRan
 import { HISTORY_TEXTS } from "../historyTexts";
 import { useScreenTexts } from "../i18n";
 import { useShownTheme } from "../theme";
-import { ChartGuard } from "./ChartGuard";
 import { TONE } from "./GainsCard";
+import { ChartBox, HistoryPlaceholder, SharedNote, StepCaption } from "./historyParts";
 import { RangeTabs } from "./RangeTabs";
 import { LoadError } from "./Status";
 import { Body, Head, Table, Td, Th, Tr } from "./Table";
-
-// The library comes in the charts' own lazy chunk (D-138), as the dashboard's other charts.
-const LazyChart = lazy(() => import("../charts/Chart"));
 
 /** The value of the view over time (D-204): all accounts in the reporting currency, or one
  * account in its own. Asked once the figures are on screen: this card is rendered with them. */
@@ -83,17 +80,6 @@ export default function HistoryCard({ account, search }: Props) {
   );
 }
 
-/** The room of the readout and the chart while the history is asked: the same height as
- * when they are drawn, so nothing below moves when they arrive. */
-export function HistoryPlaceholder() {
-  return (
-    <div aria-hidden="true">
-      <div className="history-readout" />
-      <div className="history-chart-box history-chart-placeholder" />
-    </div>
-  );
-}
-
 function HistoryView({ history, search }: { history: ValueHistory; search: string }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
@@ -114,11 +100,7 @@ function HistoryView({ history, search }: { history: ValueHistory; search: strin
   return (
     <>
       {point && <Readout point={point} money={money} />}
-      {(history.step === "WEEK" || history.step === "MONTH") && history.first_day && (
-        <p className="muted small history-step">
-          {t(`history.step.${history.step}`, { day: formatDay(history.first_day, locale) })}
-        </p>
-      )}
+      <StepCaption step={history.step} firstDay={history.first_day} />
       {points.length >= 2 && (
         <>
           <ul className="history-legend" aria-hidden="true">
@@ -131,18 +113,7 @@ function HistoryView({ history, search }: { history: ValueHistory; search: strin
               {t("history.invested")}
             </li>
           </ul>
-          <div className="history-chart-box">
-            <ChartGuard>
-              <Suspense fallback={null}>
-                <LazyChart
-                  build={build}
-                  theme={theme}
-                  className="history-chart"
-                  onPointer={setPointer}
-                />
-              </Suspense>
-            </ChartGuard>
-          </div>
+          <ChartBox build={build} theme={theme} className="history-chart" onPointer={setPointer} />
         </>
       )}
       {first && point && (
@@ -216,22 +187,10 @@ function NoteText({ note, search }: { note: HistoryNote; search: string }) {
   const { t, i18n } = useTranslation();
   const day = (value: string) => formatDay(value, i18n.language);
   switch (note.kind) {
-    case "pending":
-      return t("history.notes.pending");
-    case "unverified":
-      return t("history.notes.unverified", { count: note.count });
     case "fxStart":
       return t("history.notes.fxStart", { day: day(note.day), currency: note.currency });
     case "unavailable":
       return t("history.notes.unavailable", { currency: note.currencies.join(", ") });
-    case "onePoint":
-      return t("history.notes.onePoint");
-    case "stale":
-      return note.range.start === note.range.end
-        ? t("history.notes.staleOneDay", { day: day(note.range.start) })
-        : t("history.notes.stale", { from: day(note.range.start), to: day(note.range.end) });
-    case "staleMore":
-      return t("history.notes.staleMore", { count: note.count });
     case "estimated": {
       // The holdings list filtered as the banner's line does (D-175 (1)), in the same view.
       const filtered = new URLSearchParams([...new URLSearchParams(search), ["source", "none"]]);
@@ -241,6 +200,8 @@ function NoteText({ note, search }: { note: HistoryNote; search: string }) {
         </Link>
       );
     }
+    default:
+      return <SharedNote note={note} />;
   }
 }
 

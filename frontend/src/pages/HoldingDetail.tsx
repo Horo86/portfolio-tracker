@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
@@ -6,7 +6,9 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useAccountInView } from "../accounts";
 import type { Account, Asset } from "../api/types";
 import { AssetEditDialog, DeleteAssetDialog } from "../components/AssetEditDialog";
+import { ChartGuard } from "../components/ChartGuard";
 import { GainsCard } from "../components/GainsCard";
+import { HistorySkeleton } from "../components/historyParts";
 import { Notice, useSavedNotice } from "../components/Notice";
 import { PageTitle } from "../components/PageTitle";
 import { StateCard } from "../components/StateCard";
@@ -28,11 +30,14 @@ import { averageCost, quotePrice, staleFxTexts } from "./Holdings";
 import { DeleteAllDialog } from "./TransactionBulk";
 import { useWarningTexts } from "./TransactionDialogs";
 
+// The price chart, its texts and its builder (D-207): asked only once the figures are shown.
+const LazyPriceChartCard = lazy(() => import("../components/PriceChartCard"));
+
 const TONE = { "-1": "negative", "0": "", "1": "positive" } as const;
 const tone = (value: string | null) => (value === null ? "" : TONE[signOf(value)]);
 
-/** Mockup 03 without the price chart (slice 7): one holding in the account in view, or over
- * all accounts (D-143, D-146), with its gains, income and transactions. */
+/** Mockup 03: one holding in the account in view, or over all accounts (D-143, D-146), with
+ * its price chart (D-207), gains, income and transactions. */
 export default function HoldingDetail() {
   const { t } = useTranslation();
   const { assetId = "" } = useParams();
@@ -400,6 +405,20 @@ function Detail(props: DetailProps) {
           )}
         </section>
       </div>
+
+      {/* After the figures, in a chunk of its own; while it loads, a box of its own height. A
+          card that cannot load shows nothing: the figures stay. */}
+      <ChartGuard>
+        <Suspense fallback={<HistorySkeleton className="price-card" />}>
+          <LazyPriceChartCard
+            account={account}
+            accounts={accounts}
+            assetId={row.asset_id}
+            bond={bond}
+            search={search}
+          />
+        </Suspense>
+      </ChartGuard>
 
       <div className="holding-columns">
         <GainsCard

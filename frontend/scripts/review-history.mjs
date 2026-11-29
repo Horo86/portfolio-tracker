@@ -12,6 +12,14 @@
 // marked in the table) and the readout under the pointer; the second with a split two years
 // ago (the line goes on across it) and one two days ago (the "being updated" note). Each at
 // 1440x900, 820x1180 and 390x844, light Moderno and dark; the dashboard also at 844x390 dark.
+// The price chart of a security's page (D-207, `holdingHistoryShots`): on the demo copy a
+// security priced only by hand (two manual prices: a dashed straight line, flat after the
+// last); on the market server the normal series (solid, the hole dashed, the stale rows, the
+// readout on a stale day), a third investor with a purchase, a sale and a dividend (the trades
+// table), a security the fakes do not know (no price in the range) and one priced only by
+// hand at two different prices (a sloped dashed line, flat after), the splits (both
+// markers, the "being updated" note) and a fourth investor whose purchases are far from the
+// source's closes (the Q6 note, on the euro long series: the fakes have no USD rates).
 // The browsers ask for reduced motion (review-screenshots.mjs), so each chart is drawn at once
 // in its final state; before each shot the line is checked to reach the last point, the
 // valuation day, at the right end of the chart, and the run stops if it does not.
@@ -21,11 +29,20 @@ import { CSRF } from "./demo-server.mjs";
 
 const HISTORY_ISIN = "ZZ0000087203"; // fake_isin(8720) of the launcher: the long series
 
-const daysAgo = (days) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+/** A day `days` days ago; a weekday when `days` is given as `{ weekday: n }` (the long series
+ * has closes on weekdays only, so a trade there can be compared with its close). */
+const daysAgo = (days) => {
+  const date = new Date(Date.now() - (days.weekday ?? days) * 86_400_000);
+  while (days.weekday !== undefined && (date.getUTCDay() === 0 || date.getUTCDay() === 6)) {
+    date.setUTCDate(date.getUTCDate() - 1);
+  }
+  return date.toISOString().slice(0, 10);
+};
 
 /** Gives a market investor the long series: an EUR account, the security and its
- * transactions, then waits until the linking job has stored its closes. */
-export async function seedHistoryInvestor(base, user, transactions) {
+ * transactions, then waits until the linking job has stored its closes. `others`: more
+ * securities of the same account, each `{ asset, transactions }`. Returns the ids. */
+export async function seedHistoryInvestor(base, user, transactions, others = []) {
   const api = await request.newContext({ baseURL: base, extraHTTPHeaders: CSRF });
   const login = await api.post("/api/v1/auth/login", { data: user });
   if (!login.ok()) throw new Error(`login of ${user.username} failed (${login.status()})`);
@@ -44,6 +61,20 @@ export async function seedHistoryInvestor(base, user, transactions) {
       account_id: account.id, type, trade_date: daysAgo(days), asset_id: asset.id, ...fields,
     }); // prettier-ignore
   }
+  const extra = [];
+  for (const other of others) {
+    const created = await post("/assets", other.asset);
+    for (const [type, days, fields] of other.transactions) {
+      await post("/transactions", {
+        account_id: account.id, type, trade_date: daysAgo(days), asset_id: created.id, ...fields,
+      }); // prettier-ignore
+    }
+    for (const [days, close] of other.prices ?? []) {
+      const put = await api.put(`/api/v1/assets/${created.id}/prices`, { data: { day: daysAgo(days), close } });
+      if (!put.ok()) throw new Error(`manual price: ${put.status()} ${await put.text()}`);
+    }
+    extra.push(created.id);
+  }
   const deadline = Date.now() + 30_000;
   for (;;) {
     const body = await (await api.get("/api/v1/portfolio/positions")).json();
@@ -53,7 +84,7 @@ export async function seedHistoryInvestor(base, user, transactions) {
   }
   await api.post("/api/v1/auth/logout");
   await api.dispose();
-  return account.id;
+  return { account: account.id, asset: asset.id, others: extra };
 }
 
 const BUY = (quantity, price) => ({
@@ -74,12 +105,48 @@ export const SPLITS = [
   ["STOCK_SPLIT", 2, { split_ratio: "2:1" }],
 ];
 
+const SELL = (quantity, price) => ({ ...BUY(quantity, price) });
+const DIVIDEND = (amount) => ({ gross_amount: amount, total_amount: amount, affects_cash: false });
+
+/** A purchase, a sale and a dividend within the year (every marker of the daily series), and a
+ * security the fakes do not know (fake_isin(8722): no listing, no price in the range). */
+export const TRADES = [
+  ["BUY", 300, BUY("40", "60.00")],
+  ["SELL", 120, SELL("15", "66.00")],
+  ["DIVIDEND", 60, DIVIDEND("24.00")],
+];
+export const UNPRICED = [
+  {
+    asset: {
+      name: "Esempio Senza Prezzo SpA", asset_type: "STOCK", isin: "ZZ0000087229",
+      quote_currency: "EUR", quote_unit: "CURRENCY",
+    }, // prettier-ignore
+    transactions: [["BUY", 200, BUY("25", "18.00")]],
+  },
+  {
+    // Priced only by hand, at two different prices: a dashed straight line, flat after.
+    asset: {
+      name: "Esempio Prezzi a Mano SpA", asset_type: "STOCK", isin: "ZZ0000087237",
+      quote_currency: "EUR", quote_unit: "CURRENCY",
+    }, // prettier-ignore
+    transactions: [["BUY", 250, BUY("30", "21.00")]],
+    prices: [[150, "22.40"], [30, "25.10"]],
+  },
+];
+
+/** Two purchases at about twice and seven times the source's close on their days (the closes
+ * are about 70): the Q6 note, "a split is missing". */
+export const SUSPECT = [
+  ["BUY", { weekday: 400 }, BUY("10", "150.00")],
+  ["BUY", { weekday: 300 }, BUY("10", "500.00")],
+];
+
 /** Waits until every history line on the page reaches the right end of its chart (the last
  * point is the valuation day), else fails with the shot's name. */
 export async function drawnToTheEnd(page, name) {
   const deadline = Date.now() + 3000;
   for (;;) {
-    const gaps = await page.locator(".history-chart").evaluateAll((charts) =>
+    const gaps = await page.locator(".history-card:not(.price-card) .history-chart").evaluateAll((charts) =>
       charts.map((chart) => {
         const line = chart.querySelector("svg path[stroke-width='2.5']");
         if (!line) return Infinity;
@@ -206,4 +273,172 @@ export async function splitHistoryShots(page, tag, shoot) {
     await shot(page, `${tag}-history-split-pending-${label}`, shoot);
   }
   await range(page, "1A");
+}
+
+// --- the price chart of a security's page (D-207) -------------------------------------------
+
+const PRICE_CARD = "Prezzo e prezzo medio di carico";
+// The Italian label of each price range and the value the route takes.
+const PRICE_RANGE = { "6M": "6M", "1A": "1Y", "Da quando lo possiedi": "MAX" };
+
+/** Waits until the price chart is drawn to its end: the price line reaches the x of its last
+ * point (or the valuation day when the route sends the flat tail), and the hidden line of the
+ * sample days, the axis's whole width, is there; with no price at all, the average cost
+ * reaches the valuation day. `history`: the route's answer the chart was drawn from. */
+export async function priceDrawnToTheEnd(page, history, name) {
+  const toTime = (day) => Date.parse(`${day}T00:00:00Z`);
+  const days = history.days.map((d) => toTime(d.day));
+  const tail = history.segments.some((s) => s.flat);
+  const lastPoint = history.points.at(-1);
+  const end = !lastPoint ? null : tail ? toTime(history.valuation_day) : toTime(lastPoint.day);
+  const expected = { first: days[0], last: days.at(-1), end, pmc: history.pmc_unavailable.length === 0 };
+  const deadline = Date.now() + 3000;
+  for (;;) {
+    const gap = await page.locator(".price-card .history-chart").evaluate((chart, want) => {
+      const rects = (selector) =>
+        [...chart.querySelectorAll(selector)]
+          .filter((path) => (path.getAttribute("d") ?? "") !== "")
+          .map((path) => path.getBoundingClientRect());
+      const axis = rects("svg path[stroke-width='0']");
+      if (axis.length === 0) return Infinity;
+      const left = Math.min(...axis.map((r) => r.left));
+      const right = Math.max(...axis.map((r) => r.right));
+      const x = (time) => left + ((time - want.first) / (want.last - want.first || 1)) * (right - left);
+      const line = rects("svg path[stroke-width='2.5']");
+      if (want.end !== null) {
+        if (line.length === 0) return Infinity;
+        return x(want.end) - Math.max(...line.map((r) => r.right));
+      }
+      if (!want.pmc) return 0; // nothing but the trades to draw
+      const cost = rects("svg path[stroke-width='1.5']");
+      return cost.length === 0 ? Infinity : right - Math.max(...cost.map((r) => r.right));
+    }, expected);
+    if (gap <= 2) return;
+    if (Date.now() > deadline) throw new Error(`${name}: the price line stops ${gap} px short`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/** Opens a security's page and waits for its price chart at the default range, since you
+ * bought it; returns the route's answer. */
+async function holding(page, assetId) {
+  const answered = page.waitForResponse((r) => r.url().includes(`/assets/${assetId}/history?range=MAX`));
+  await page.goto(`/holdings/${assetId}`);
+  await page.getByRole("heading", { level: 1 }).waitFor();
+  const history = await (await answered).json();
+  await priceCard(page, history);
+  return history;
+}
+
+async function priceCard(page, history) {
+  const card = page.getByRole("region", { name: PRICE_CARD });
+  await page.locator('.price-card[aria-busy="false"]').waitFor();
+  await card.locator(".history-readout").waitFor();
+  if (history.days.length >= 2) await card.locator(".history-chart svg").waitFor();
+  await page.waitForLoadState("networkidle");
+  return card;
+}
+
+/** Chooses a price range and waits for its own answer (the old chart stays until it comes). */
+async function priceRange(page, label, history) {
+  const card = page.getByRole("region", { name: PRICE_CARD });
+  const radio = card.getByRole("radio", { name: label });
+  if (await radio.isChecked()) return history;
+  const answered = page.waitForResponse((r) => r.url().includes(`/history?range=${PRICE_RANGE[label]}`));
+  await radio.click();
+  const next = await (await answered).json();
+  await priceCard(page, next);
+  return next;
+}
+
+async function priceShot(page, history, name, shoot) {
+  await priceDrawnToTheEnd(page, history, name);
+  await shoot(page, name);
+}
+
+/** The card at the top of the window; its tables opened when asked, scrolled to `row`. */
+async function showCard(page, { table = false, row = null } = {}) {
+  const card = page.getByRole("region", { name: PRICE_CARD });
+  await card.evaluate((element) => element.scrollIntoView({ block: "start" }));
+  if (table) {
+    const details = card.locator("details");
+    if (!(await details.evaluate((element) => element.open))) {
+      await card.getByText("Mostra i dati in tabella", { exact: true }).click();
+    }
+    await card.getByRole("table").first().waitFor();
+    if (row) await card.getByRole("cell", { name: row }).first().evaluate((e) => e.scrollIntoView({ block: "center" }));
+    else await details.evaluate((element) => element.scrollIntoView({ block: "start" }));
+  }
+  return card;
+}
+
+/** The demo copy: a security priced only by hand, since you bought it and at 6M with the table. */
+export async function demoPriceShots(page, tag, shoot) {
+  const assets = await (await page.request.get("/api/v1/assets")).json();
+  const world = assets.find((a) => a.name === "Esempio Azionario Mondo ETF");
+  let history = await holding(page, world.id);
+  await showCard(page);
+  await priceShot(page, history, `${tag}-price-manual-max`, shoot);
+  history = await priceRange(page, "6M", history);
+  await showCard(page, { table: true });
+  await priceShot(page, history, `${tag}-price-manual-6m-table`, shoot);
+}
+
+/** The normal series at 1A: the hole dashed, the stale rows, the readout on a stale day. */
+export async function normalPriceShots(page, tag, shoot, touch, assetId) {
+  let history = await holding(page, assetId);
+  history = await priceRange(page, "1A", history);
+  const card = await showCard(page);
+  await priceShot(page, history, `${tag}-price-normal-1y`, shoot);
+  // The readout on the first stale day: its place on the axis from the route's own days.
+  const stale = history.days.findIndex((d) => d.source === "STALE");
+  const box = await card.locator(".history-chart").boundingBox();
+  const axis = await card.locator(".history-chart svg path[stroke-width='0']").first().boundingBox();
+  const share = (stale + 1) / history.days.length;
+  const at = { x: axis.x + axis.width * share, y: box.y + box.height * 0.5 };
+  if (touch) await page.touchscreen.tap(at.x, at.y);
+  else await page.mouse.move(at.x, at.y);
+  await page.waitForTimeout(200);
+  await priceShot(page, history, `${tag}-price-normal-pointer`, shoot);
+  if (!touch) await page.mouse.move(0, 0);
+  await showCard(page, { table: true, row: /^Ultimo prezzo noto/ });
+  await priceShot(page, history, `${tag}-price-normal-stale-rows`, shoot);
+}
+
+/** A purchase, a sale and a dividend with the trades table; the security with no price. */
+export async function tradesPriceShots(page, tag, shoot, assetId, unpricedId) {
+  const history = await holding(page, assetId);
+  await showCard(page);
+  await priceShot(page, history, `${tag}-price-trades-max`, shoot);
+  await showCard(page, { table: true, row: "Vendita" });
+  await priceShot(page, history, `${tag}-price-trades-table`, shoot);
+  const none = await holding(page, unpricedId);
+  await showCard(page);
+  await priceShot(page, none, `${tag}-price-no-price`, shoot);
+}
+
+/** A security priced only by hand at two different prices, with its table. */
+export async function manualPriceShots(page, tag, shoot, assetId) {
+  const history = await holding(page, assetId);
+  await showCard(page);
+  await priceShot(page, history, `${tag}-price-manual-two`, shoot);
+  await showCard(page, { table: true, row: /^Prezzo a mano$/ });
+  await priceShot(page, history, `${tag}-price-manual-two-table`, shoot);
+}
+
+/** The splits: both markers since you bought it, the recent one and its note at 1A. */
+export async function splitPriceShots(page, tag, shoot, assetId) {
+  let history = await holding(page, assetId);
+  await showCard(page);
+  await priceShot(page, history, `${tag}-price-split-max`, shoot);
+  history = await priceRange(page, "1A", history);
+  await showCard(page);
+  await priceShot(page, history, `${tag}-price-split-1y`, shoot);
+}
+
+/** Purchases far from the source's closes: the Q6 note. */
+export async function suspectPriceShots(page, tag, shoot, assetId) {
+  const history = await holding(page, assetId);
+  await showCard(page);
+  await priceShot(page, history, `${tag}-price-suspect`, shoot);
 }

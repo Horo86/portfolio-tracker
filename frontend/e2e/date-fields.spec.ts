@@ -99,7 +99,7 @@ for (const language of ["en", "it"] as const) {
       quantity: "10", unit_price: "100", gross_amount: "1000.00", total_amount: "1000.00",
     }); // prettier-ignore
     await page.goto(`/holdings/${asset.id}?account=${account.id}`);
-    await page.getByRole("link", { name: t.manualPrices, exact: true }).click();
+    await page.getByRole("link", { name: t.manualPrices, exact: true }).first().click(); // the page's button; a chart with no price links there too;
 
     await typeIn(page, t.date, "1-3-2026");
     await page.keyboard.press("Tab");

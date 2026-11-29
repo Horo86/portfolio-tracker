@@ -51,13 +51,20 @@ export function historyNotes(history: ValueHistory): HistoryNote[] {
     notes.push({ kind: "unavailable", currencies: history.unavailable_currencies });
   }
   if (history.points.length === 1) notes.push({ kind: "onePoint" });
-  const stale = history.stale;
-  const shown = stale.length > STALE_LINES ? STALE_LINES - 1 : stale.length;
-  for (const range of stale.slice(0, shown)) notes.push({ kind: "stale", range });
-  if (stale.length > shown) notes.push({ kind: "staleMore", count: stale.length - shown });
+  notes.push(...staleNotes(history.stale));
   if (history.estimated.length > 0) {
     notes.push({ kind: "estimated", count: history.estimated.length });
   }
+  return notes;
+}
+
+/** The stale ranges as notes: up to three, else the first two and how many more (the price
+ * chart says them the same way, D-207). */
+export function staleNotes(stale: DateRange[]): HistoryNote[] {
+  const notes: HistoryNote[] = [];
+  const shown = stale.length > STALE_LINES ? STALE_LINES - 1 : stale.length;
+  for (const range of stale.slice(0, shown)) notes.push({ kind: "stale", range });
+  if (stale.length > shown) notes.push({ kind: "staleMore", count: stale.length - shown });
   return notes;
 }
 
@@ -81,9 +88,9 @@ export function labelIndices(length: number, count: number): number[] {
   return Array.from({ length: count }, (_, k) => Math.round((k * (length - 1)) / (count - 1)));
 }
 
-const SHORT_SPAN_DAYS = 62; // up to about two months a label names the day, beyond the month
+export const SHORT_SPAN_DAYS = 62; // up to about two months a label names the day, beyond the month
 
-const dayOf = (day: string) => {
+export const dayOf = (day: string) => {
   const [year, month, date] = day.split("-").map(Number);
   return Date.UTC(year, month - 1, date);
 };

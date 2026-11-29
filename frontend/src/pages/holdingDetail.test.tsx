@@ -6,6 +6,7 @@ import type { Account, AccountPosition, Asset, PortfolioPositions, Transaction }
 import i18n from "../i18n";
 import { type Handler, type Reply, stubFetch } from "../test/fetchStub";
 import { portfolioRow, WORLD_ETF } from "../test/holdings";
+import { priceHistoryRoutes } from "../test/priceHistory";
 import { HEALTH, ME, renderApp } from "../test/renderApp";
 
 const EUR: Account = {
@@ -127,6 +128,11 @@ function detail(extra: Record<string, Handler> = {}) {
     "GET /api/v1/portfolio/positions?include_closed=true": { body: ALL },
     [LIST]: { body: { items: [DIVIDEND, ...BUYS], total: 3 } },
     [INCOME]: { body: { items: [DIVIDEND], total: 1 } },
+    // The price chart of every security this file opens, in every view (D-207).
+    ...priceHistoryRoutes(
+      [1, 2, 4, 5, 9].map((n) => `00000000-0000-4000-8000-0000000000b${n}`),
+      ["/portfolio", ...[EUR, USD, CHF].map((a) => `/accounts/${a.id}`)],
+    ),
     ...extra,
   });
 }

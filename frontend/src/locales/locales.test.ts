@@ -8,6 +8,8 @@ import en from "./en.json";
 import historyEn from "./history.en.json";
 import historyIt from "./history.it.json";
 import it_ from "./it.json";
+import priceEn from "./priceHistory.en.json";
+import priceIt from "./priceHistory.it.json";
 import securityEn from "./securitySettings.en.json";
 import securityIt from "./securitySettings.it.json";
 import twoFactorEn from "./twoFactor.en.json";
@@ -53,6 +55,18 @@ describe("translation files", () => {
     }
     for (const key of keys(historyIt)) {
       const value = key.split(".").reduce<unknown>((node, part) => (node as never)[part], historyIt);
+      expect(value, key).not.toMatch(/liquidit|manual/i); // "cassa", "a mano"
+    }
+  });
+
+  it("have the same keys in Italian and English for the price chart too (D-207)", () => {
+    expect(keys(priceIt).sort()).toEqual(keys(priceEn).sort());
+    expect(Object.keys(priceEn)).toEqual(["priceHistory"]);
+    expect(keys(en).some((key) => key.startsWith("priceHistory."))).toBe(false);
+    expect(keys(historyEn).some((key) => key.startsWith("priceHistory."))).toBe(false);
+    for (const key of keys(priceIt)) {
+      const value = key.split(".").reduce<unknown>((node, part) => (node as never)[part], priceIt);
+      expect(typeof value === "string" && value.trim() !== "", key).toBe(true);
       expect(value, key).not.toMatch(/liquidit|manual/i); // "cassa", "a mano"
     }
   });
