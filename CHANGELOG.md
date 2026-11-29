@@ -4,6 +4,13 @@ What changed in each version of Portfolio Tracker, newest first. "Unreleased" co
 
 ## Unreleased
 
+### Added
+- The price chart on a security's page also shows what your position was worth over time, on its own scale on the right, in the currency of the view.
+
+### Changed
+- The price chart offers the same periods as the dashboard: 1 month, 6 months, 1, 3 and 5 years, and all.
+- Under the price chart, "Show the trades" now lists only your purchases, sales, dividends and splits, in a box that scrolls; the long day-by-day table is gone. The dashboard's table of the chart also scrolls in a box of its own height.
+
 ## 1.2.0-rc.1
 
 ### Added
