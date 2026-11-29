@@ -7,7 +7,8 @@ import { apiPost, DEMO, logIn } from "./helpers";
 import { marketInvestor } from "./marketUsers";
 
 // The price chart of a security's page (D-207). On the development data (in Italian): a
-// security priced only by hand (a dashed line, the table), the keyboard path, a range change.
+// security priced only by hand (a dashed line, the table), the keyboard path, a range change
+// among the dashboard's six (D-209).
 // On the fake market server: the long invented series (backend/tests/e2e_market_server.py)
 // with a solid line, the hole of ten weekdays drawn dashed and a null day that breaks nothing,
 // a split's marker, the "being updated" note and the Q6 note. The CSP guard of fixtures.ts
@@ -96,7 +97,7 @@ test.describe("the price chart on the development data", () => {
     });
     expect(order[0]).toBeLessThan(order[1]);
     expect(order[1]).toBeLessThan(order[2]);
-    await expect(card.getByRole("radio", { name: "Da quando lo possiedi" })).toBeChecked();
+    await expect(card.getByRole("radio", { name: "Tutto" })).toBeChecked();
     await expect(card.getByText("Tratteggiato: prezzo a mano o non aggiornato")).toBeVisible();
     // The readout says the valuation day inside the dashed stretch, by its manual price.
     await expect(card.locator(".history-readout-main")).toContainText("nessun dato in questo giorno · nei totali:");
@@ -116,20 +117,20 @@ test.describe("the price chart on the development data", () => {
     page,
   }) => {
     const card = await worldEtf(page);
-    const since = card.getByRole("radio", { name: "Da quando lo possiedi" });
+    const since = card.getByRole("radio", { name: "Tutto" });
     await since.focus();
-    const asked = page.waitForResponse((r) => r.url().includes("/history?range=1Y"));
+    const asked = page.waitForResponse((r) => r.url().includes("/history?range=5Y"));
     await page.keyboard.press("ArrowLeft");
     expect((await asked).ok()).toBe(true);
-    await expect(card.getByRole("radio", { name: "1A" })).toBeChecked();
-    await expect(card.getByRole("radio", { name: "1A" })).toBeFocused();
+    await expect(card.getByRole("radio", { name: "5A" })).toBeChecked();
+    await expect(card.getByRole("radio", { name: "5A" })).toBeFocused();
     await page.keyboard.press("Tab");
     const show = card.getByText("Mostra i dati in tabella", { exact: true });
     await expect(show).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(card.getByRole("table").first()).toBeVisible();
     // Back to the default for the other tests.
-    await card.getByRole("radio", { name: "1A" }).focus();
+    await card.getByRole("radio", { name: "5A" }).focus();
     await page.keyboard.press("ArrowRight");
     await expect(since).toBeChecked();
   });
@@ -144,7 +145,7 @@ test.describe("the price chart on the development data", () => {
     await expect(card.locator(".history-chart svg")).toBeVisible();
     await page.reload();
     await expect(page.getByRole("radio", { name: "6M" })).toBeChecked();
-    await page.getByRole("radio", { name: "Da quando lo possiedi" }).click();
+    await page.getByRole("radio", { name: "Tutto" }).click();
   });
 });
 

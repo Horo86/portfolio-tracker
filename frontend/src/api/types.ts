@@ -696,8 +696,8 @@ export type ValueHistory = {
   history_unverified: number;
 };
 
-/** The price chart's ranges (D-204): "6M", "1Y", and since the first transaction in view. */
-export type PriceRange = "6M" | "1Y" | "MAX";
+/** The price chart's ranges: the dashboard's six (D-209, amending D-204 (5)). */
+export type PriceRange = HistoryRange;
 
 /** A real price in today's share units and the quote unit (D-201, D-203). */
 export type PricePoint = { day: string; price: DecimalStr; kind: "PROVIDER" | "MANUAL" };

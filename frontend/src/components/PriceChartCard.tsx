@@ -82,7 +82,7 @@ export default function PriceChartCard({ account, accounts, assetId, bond, searc
           legend={t("history.period")}
           options={PRICE_RANGES}
           value={range}
-          label={(option) => (option === "MAX" ? t("priceHistory.since") : t(`history.ranges.${option}`))}
+          label={(option) => t(`history.ranges.${option}`)}
           onChange={choose}
         />
       </div>

@@ -1,7 +1,6 @@
 {
   "priceHistory": {
     "heading": "Price and average cost",
-    "since": "Since you bought it",
     "price": "Price",
     "pmc": "Average cost",
     "dashed": "Dashed: a manual or out-of-date price",

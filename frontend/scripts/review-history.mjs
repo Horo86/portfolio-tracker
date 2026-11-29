@@ -279,7 +279,7 @@ export async function splitHistoryShots(page, tag, shoot) {
 
 const PRICE_CARD = "Prezzo e prezzo medio di carico";
 // The Italian label of each price range and the value the route takes.
-const PRICE_RANGE = { "6M": "6M", "1A": "1Y", "Da quando lo possiedi": "MAX" };
+const PRICE_RANGE = { "1M": "1M", "6M": "6M", "1A": "1Y", "3A": "3Y", "5A": "5Y", Tutto: "MAX" };
 
 /** Waits until the price chart is drawn to its end: the price line reaches the x of its last
  * point (or the valuation day when the route sends the flat tail), and the hidden line of the

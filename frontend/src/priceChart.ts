@@ -12,17 +12,20 @@ import {
   type HistoryNote,
   labelCount,
   labelIndices,
+  RANGES,
   SHORT_SPAN_DAYS,
   staleNotes,
 } from "./historyChart";
 import { readPreference, writePreference } from "./storage";
 
-export const PRICE_RANGES: readonly PriceRange[] = ["6M", "1Y", "MAX"];
-export const DEFAULT_PRICE_RANGE: PriceRange = "MAX"; // "Da quando lo possiedi", mockup 03
+// The dashboard's six ranges, the same array, so the two lists cannot drift apart (D-209).
+export const PRICE_RANGES: readonly PriceRange[] = RANGES;
+export const DEFAULT_PRICE_RANGE: PriceRange = "MAX"; // "Tutto": since the first transaction
 export const PRICE_RANGE_KEY = "pt.priceRange";
 
 /** The price chart's range last chosen in this browser (one for every security and view,
- * apart from the dashboard's), else since the first transaction. */
+ * apart from the dashboard's), else since the first transaction. A value stored by 1.2.0-rc.1
+ * ("6M", "1Y" or "MAX") is still one of the six. */
 export function readPriceRange(): PriceRange {
   const stored = readPreference(PRICE_RANGE_KEY);
   return PRICE_RANGES.find((range) => range === stored) ?? DEFAULT_PRICE_RANGE;

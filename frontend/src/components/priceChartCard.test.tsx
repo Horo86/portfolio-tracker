@@ -82,14 +82,14 @@ async function openTables(region: HTMLElement) {
 }
 
 describe("the price chart card (D-207)", () => {
-  it("sits between the figures and the columns, with three ranges, since you bought it by default", async () => {
+  it("sits between the figures and the columns, with the dashboard's six ranges, All by default", async () => {
     const { calls } = page();
     renderApp(`/holdings/${ID}`);
     const region = await card();
     const group = within(region).getByRole("group", { name: "Period" });
     const radios = within(group).getAllByRole("radio");
-    expect(radios.map((r) => r.parentElement?.textContent)).toEqual(["6M", "1Y", "Since you bought it"]);
-    expect(within(group).getByRole("radio", { name: "Since you bought it" })).toBeChecked();
+    expect(radios.map((r) => r.parentElement?.textContent)).toEqual(["1M", "6M", "1Y", "3Y", "5Y", "All"]);
+    expect(within(group).getByRole("radio", { name: "All" })).toBeChecked();
     expect(calls.map((c) => c.path)).toContain(`/api/v1/portfolio/assets/${ID}/history?range=MAX`);
     const figures = document.querySelector(".holding-cards") as HTMLElement;
     const columns = document.querySelector(".holding-columns") as HTMLElement;
@@ -366,7 +366,10 @@ describe("the states (D-207)", () => {
     renderApp(`/holdings/${ID}`);
     const region = await screen.findByRole("region", { name: "Prezzo e prezzo medio di carico" });
     await within(region).findByTestId("chart");
-    expect(within(region).getByRole("radio", { name: "Da quando lo possiedi" })).toBeChecked();
+    expect(within(region).getByRole("radio", { name: "Tutto" })).toBeChecked();
+    expect(within(region).getAllByRole("radio").map((r) => r.parentElement?.textContent)).toEqual([
+      "1M", "6M", "1A", "3A", "5A", "Tutto",
+    ]); // prettier-ignore
     expect(readout(region).querySelector(".history-readout-main")).toHaveTextContent(
       "24 ott 2026 · nessun dato in questo giorno · nei totali: 104,00 € (prezzo a mano del 20 ott 2026)",
     );

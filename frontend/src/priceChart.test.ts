@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PriceHistory } from "./api/types";
-import { dayOf } from "./historyChart";
+import { dayOf, RANGES } from "./historyChart";
 import {
   BOTTOM_LIFT,
   BOTTOM_SIZE,
@@ -12,6 +12,7 @@ import {
   nearestDay,
   PRICE_AXIS_SCALE,
   PRICE_RANGE_KEY,
+  PRICE_RANGES,
   priceChart,
   priceNotes,
   readPriceRange,
@@ -259,7 +260,19 @@ describe("the sources, the notes and the range", () => {
     expect(window.localStorage.getItem(PRICE_RANGE_KEY)).toBe("6M");
     expect(readPriceRange()).toBe("6M");
     expect(window.localStorage.getItem("pt.historyRange")).toBeNull(); // not the dashboard's
-    window.localStorage.setItem(PRICE_RANGE_KEY, "5Y");
+    window.localStorage.setItem(PRICE_RANGE_KEY, "ALL");
     expect(readPriceRange()).toBe("MAX");
+  });
+
+  it("offers the dashboard's six ranges, the same array (D-209)", () => {
+    expect(PRICE_RANGES).toBe(RANGES);
+    expect(PRICE_RANGES).toEqual(["1M", "6M", "1Y", "3Y", "5Y", "MAX"]);
+  });
+
+  it("reads every range stored by 1.2.0-rc.1 as it was, and the new ones", () => {
+    for (const stored of ["6M", "1Y", "MAX", "1M", "3Y", "5Y"]) {
+      window.localStorage.setItem(PRICE_RANGE_KEY, stored);
+      expect(readPriceRange()).toBe(stored);
+    }
   });
 });
