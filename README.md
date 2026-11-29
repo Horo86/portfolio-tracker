@@ -2,7 +2,7 @@
 
 A self-hosted, open-source investment tracker for private investors. It answers one question: **"How are my investments performing?"** with a clear, jargon-free dashboard. ETFs, stocks and bonds across several broker accounts, in one app that runs on your own computer, server or NAS. It only monitors: it never trades.
 
-![Dashboard: total value, invested capital and net gain cards, the table of where the gain comes from, and the allocation by type and by currency](docs/images/dashboard.png)
+![Dashboard of one account: total value, invested capital and net gain cards, and the chart of the value of the securities and the invested capital over the whole history](docs/images/dashboard.png)
 
 ## What you can do
 - **Keep all your broker accounts in one place,** each in its own currency, and see the whole portfolio in your reporting currency.
@@ -10,6 +10,7 @@ A self-hosted, open-source investment tracker for private investors. It answers 
 - **Import** Directa Excel exports and the app's own CSV, always with a preview to check before anything is saved.
 - **See each holding** with its average cost, last price, value and gain, **before and after taxes**, plus the dividends and coupons it paid.
 - **Follow the dashboard:** the figures that matter, how your money is spread by security, type and currency, your best and worst holdings, and your income by month and year.
+- **See how things changed over time:** how your securities' value and your invested capital changed over time, and a security's price over time with your average cost and your trades.
 - **Get prices automatically:** daily closing prices and ECB exchange rates, downloaded in the background. Enter your own prices where there is no automatic one (bonds, for example), or turn downloads off completely.
 - **Use it on a phone or a tablet** as well as on a computer: the menu becomes a bar at the bottom of the screen, and every page fits.
 - **Share it with your household:** several users on one installation, each seeing only their own portfolio. Italian and English, four colour themes, and a dark theme that follows your device.
@@ -23,7 +24,7 @@ A self-hosted, open-source investment tracker for private investors. It answers 
 On a phone, light and dark:
 
 <p align="center">
-  <img src="docs/images/phone-dashboard.png" alt="Phone, light theme: the dashboard's total value, invested capital and net gain cards, with the menu bar at the bottom of the screen (invented demo data)" width="260">
+  <img src="docs/images/phone-dashboard.png" alt="Phone, light theme: the dashboard's value over time card, with the chart of the value of the securities and the invested capital, and the menu bar at the bottom of the screen (invented demo data)" width="260">
   <img src="docs/images/phone-dashboard-dark.png" alt="Phone, dark theme: the donut chart of how the money is spread and the table of the allocation by type (invented demo data)" width="260">
   <img src="docs/images/phone-holdings.png" alt="Phone, light theme: the holdings list as cards, with quantity, average cost, last price, value and gross and net gain (invented demo data)" width="260">
 </p>
@@ -32,7 +33,6 @@ On a phone, light and dark:
 
 ## What is planned
 Ideas for later versions, in no fixed order and without dates:
-- charts of how your portfolio and each holding changed over time;
 - backup and restore from the app's screens, with encrypted backups.
 
 ## What you need
