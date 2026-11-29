@@ -85,6 +85,8 @@ import {
   TRADES,
   tradesPriceShots,
   manualPriceShots,
+  PLAN,
+  planPriceShots,
   UNPRICED,
 } from "./review-history.mjs";
 import {
@@ -766,10 +768,12 @@ async function main() {
       const splits = await marketInvestor(browser, serial++);
       const trader = await marketInvestor(browser, serial++);
       const suspect = await marketInvestor(browser, serial++);
+      const planner = await marketInvestor(browser, serial++); // a long list of trades (D-209)
       const normalIds = await seedHistoryInvestor(MARKET_BASE, normal, NORMAL);
       const splitIds = await seedHistoryInvestor(MARKET_BASE, splits, SPLITS);
       const tradeIds = await seedHistoryInvestor(MARKET_BASE, trader, TRADES, UNPRICED);
       const suspectIds = await seedHistoryInvestor(MARKET_BASE, suspect, SUSPECT);
+      const planIds = await seedHistoryInvestor(MARKET_BASE, planner, PLAN);
       for (const size of ["desktop", "tablet", "phone"]) {
         for (const appearance of ["light", "dark"]) {
           const tag = `${size}-${appearance}`;
@@ -793,6 +797,9 @@ async function main() {
           const fourth = await session(browser, suspect, size, appearance, MARKET_BASE);
           await suspectPriceShots(fourth.page, tag, shoot, suspectIds.asset);
           await fourth.context.close();
+          const fifth = await session(browser, planner, size, appearance, MARKET_BASE);
+          await planPriceShots(fifth.page, tag, shoot, planIds.asset);
+          await fifth.context.close();
         }
       }
       const side = await session(browser, normal, "landscape", "dark", MARKET_BASE);
