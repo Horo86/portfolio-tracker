@@ -2,6 +2,7 @@ import i18n from "i18next";
 import { use } from "react";
 import { initReactI18next, useTranslation } from "react-i18next";
 
+import { elideItalianDates } from "./format/elision";
 import { readPreference } from "./storage";
 
 export const LANGUAGES = ["it", "en"] as const;
@@ -104,17 +105,39 @@ async function firstTexts(language: Language): Promise<{ language: Language; tex
   return { language, texts: {} }; // none: the keys show, but the app still starts
 }
 
+/** Every Italian text, after interpolation: "dal 8 set" → "dall'8 set" (D-208). Only strings:
+ * a call with `returnObjects` comes back as it is. */
+export const italianElision = {
+  type: "postProcessor" as const,
+  name: "italianElision",
+  process(
+    value: unknown,
+    _key: unknown,
+    options: { lng?: string },
+    translator: { language?: string },
+  ) {
+    const language = options?.lng ?? translator?.language ?? "";
+    return typeof value === "string" && language.startsWith("it")
+      ? elideItalianDates(value)
+      : value;
+  },
+};
+
 /** Settles once the first language's texts are loaded: the app renders after (main.tsx).
  * i18next is set up even when they cannot be loaded. */
 export const i18nReady: Promise<void> = (async () => {
   const { language, texts } = await firstTexts(initialLanguage());
-  await i18n.use(initReactI18next).init({
-    resources: { [language]: { translation: texts } },
-    partialBundledLanguages: true,
-    lng: language,
-    fallbackLng: "en",
-    interpolation: { escapeValue: false },
-  });
+  await i18n
+    .use(initReactI18next)
+    .use(italianElision)
+    .init({
+      resources: { [language]: { translation: texts } },
+      partialBundledLanguages: true,
+      lng: language,
+      fallbackLng: "en",
+      interpolation: { escapeValue: false },
+      postProcess: ["italianElision"],
+    });
 })();
 
 export default i18n;

@@ -13,6 +13,7 @@ What changed in each version of Portfolio Tracker, newest first. "Unreleased" co
 
 ### Fixed
 - After a split, a manual price entered before it is converted to the new number of shares until you enter a new one.
+- Italian dates after a preposition now read correctly when the day is 8 or 11 ("dall'8 novembre", "l'11 novembre").
 
 ## 1.1.0
 
