@@ -130,9 +130,62 @@ describe("the price chart card (D-207)", () => {
     const legend = region.querySelector(".history-legend") as HTMLElement;
     expect(legend).toHaveAttribute("aria-hidden", "true");
     expect(Array.from(legend.querySelectorAll("li")).map((li) => li.textContent)).toEqual([
-      "Price", "Average cost", "Buy", "Sell", "Dividend", "Split",
+      "Price", "Average cost", "Position value (EUR, right scale)", "Buy", "Sell", "Dividend", "Split",
       "Dashed: a manual or out-of-date price",
     ]); // prettier-ignore
+  });
+});
+
+describe("the value of the position (D-209)", () => {
+  it("is in the readout with the quantity, in the value's currency", async () => {
+    page();
+    renderApp(`/holdings/${ID}`);
+    const region = await drawn();
+    expect(readout(region)).toHaveTextContent("Position value €1,040.00 · 10 units");
+    point(region, "2026-10-02");
+    expect(readout(region)).toHaveTextContent("Position value €2,000.00 · 20 units");
+  });
+
+  it("names the value's currency in the legend and the amounts, never a hard-coded euro", async () => {
+    page({ value_currency: "USD" });
+    renderApp(`/holdings/${ID}`);
+    const region = await drawn();
+    expect(region.querySelector(".history-legend")).toHaveTextContent("Position value (USD, right scale)");
+    expect(readout(region)).toHaveTextContent("Position value $1,040.00 · 10 units");
+    expect(region).toHaveTextContent("Position value from Oct 1, 2026 to Oct 24, 2026: from $1,910.00 to $1,040.00.");
+  });
+
+  it("says a missing rate, marks a partial day and names the currency without a rate", async () => {
+    const days = DAYS.map((d, i) =>
+      i === DAYS.length - 1 ? { ...d, value: null, value_partial: true } : { ...d, value_partial: i === 1 },
+    );
+    page({ days, value_unavailable: ["CHF"] });
+    renderApp(`/holdings/${ID}`);
+    const region = await drawn();
+    expect(readout(region)).toHaveTextContent("Position value no exchange rate · 10 units");
+    point(region, "2026-10-02");
+    expect(within(readout(region)).getByText("Partial")).toHaveClass("pill");
+    expect(region).toHaveTextContent("The position value leaves out the parts in CHF: there is no exchange rate.");
+    // The value summary needs the valuation day's value.
+    expect(region).not.toHaveTextContent("Position value from");
+  });
+
+  it("has no value before the first purchase", async () => {
+    const days = DAYS.map((d, i) => (i === DAYS.length - 1 ? d : { ...d, quantity: null, value: null }));
+    page({ days });
+    renderApp(`/holdings/${ID}`);
+    const region = await drawn();
+    expect(readout(region)).toHaveTextContent("Position value €1,040.00 · 10 units");
+    point(region, "2026-10-02");
+    expect(readout(region)).not.toHaveTextContent("Position value");
+  });
+
+  it("gives a reader the value at both ends and the lowest and highest price", async () => {
+    page();
+    renderApp(`/holdings/${ID}`);
+    const region = await drawn();
+    expect(region).toHaveTextContent("Position value from Oct 1, 2026 to Oct 24, 2026: from €1,910.00 to €1,040.00.");
+    expect(region).toHaveTextContent("Lowest price €100.00 on Oct 2, 2026, highest €104.00 on Oct 20, 2026.");
   });
 });
 

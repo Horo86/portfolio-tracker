@@ -4,6 +4,10 @@
     "price": "Price",
     "pmc": "Average cost",
     "dashed": "Dashed: a manual or out-of-date price",
+    "value": "Position value",
+    "valueKey": "Position value ({{currency}}, right scale)",
+    "units": "{{quantity}} units",
+    "nominal": "nominal {{quantity}}",
     "readout": {
       "close": "Close",
       "lastClose": "Last close",
@@ -13,9 +17,12 @@
       "manual": "Manual price",
       "manualOf": "(manual price of {{day}})",
       "none": "no price: in the totals the security is valued at cost",
-      "outOfDate": "out of date"
+      "outOfDate": "out of date",
+      "valueNoRate": "no exchange rate"
     },
     "summary": "From {{from}} to {{to}} the price in the totals went from {{priceFrom}} to {{priceTo}}.",
+    "valueSummary": "Position value from {{from}} to {{to}}: from {{valueFrom}} to {{valueTo}}.",
+    "extremes": "Lowest price {{low}} on {{lowDay}}, highest {{high}} on {{highDay}}.",
     "table": {
       "caption": "Price in the totals, day by day",
       "price": "Price in the totals",
@@ -41,7 +48,8 @@
       "suspect": "On some days of your purchases or sales the source's prices are far from the prices paid: it may have adjusted them for a corporate action the app does not know (a spin-off, for example), or a split is missing. Past values of this security may be wrong.",
       "pmcUnavailable_one": "Average cost not shown: the security is quoted in {{quote}} and the account is in {{account}}.",
       "pmcUnavailable_other": "Average cost not shown: the security is quoted in {{quote}} and some accounts in view are in {{account}}.",
-      "noPrice": "No price in this period: the security is valued at cost."
+      "noPrice": "No price in this period: the security is valued at cost.",
+      "valueUnavailable": "The position value leaves out the parts in {{currency}}: there is no exchange rate."
     }
   }
 }

@@ -2165,7 +2165,13 @@ h1 + .state-card {
    lines (the source of the price says more than a figure), the trades told apart by shape in
    the legend and the trades table, the dashed stretches by their dash. */
 .price-card {
-  --history-readout-height: 4.6rem;
+  --history-readout-height: 5.8rem;
+}
+
+/* The value of the position (D-209): a line alone in the third colour, no area. */
+.price-key-value {
+  height: 2.5px;
+  background: var(--chart-3);
 }
 
 .price-key-dashed {

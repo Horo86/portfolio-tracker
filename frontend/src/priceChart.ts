@@ -4,7 +4,7 @@
 // browser classifies nothing and computes no amount (D-153); the decimal strings become
 // numbers here only for the geometry of the lines.
 
-import type { DateRange, PriceDay, PriceHistory, PriceMarker, PriceRange } from "./api/types";
+import type { DateRange, PriceDay, PriceHistory, PriceMarker, PricePoint, PriceRange } from "./api/types";
 import type { ChartTheme } from "./chartOptions";
 import {
   axisLabel,
@@ -15,6 +15,7 @@ import {
   RANGES,
   SHORT_SPAN_DAYS,
   staleNotes,
+  VALUE_AXIS_MIN,
 } from "./historyChart";
 import { readPreference, writePreference } from "./storage";
 
@@ -63,6 +64,7 @@ export type PriceNote =
   | Extract<HistoryNote, { kind: "pending" | "unverified" | "onePoint" | "stale" | "staleMore" }>
   | { kind: "suspect" }
   | { kind: "pmcUnavailable"; currencies: string[] }
+  | { kind: "valueUnavailable"; currencies: string[] }
   | { kind: "noPrice" };
 
 /** The notes of a price history, each from its own field of the route, in the order shown. */
@@ -75,6 +77,9 @@ export function priceNotes(history: PriceHistory): PriceNote[] {
   if (history.adjusted_suspect) notes.push({ kind: "suspect" });
   if (history.pmc_unavailable.length > 0) {
     notes.push({ kind: "pmcUnavailable", currencies: history.pmc_unavailable });
+  }
+  if (history.value_unavailable.length > 0) {
+    notes.push({ kind: "valueUnavailable", currencies: history.value_unavailable });
   }
   if (history.points.length === 0 && history.days.length > 0) notes.push({ kind: "noPrice" });
   if (history.days.length === 1) notes.push({ kind: "onePoint" });
@@ -100,7 +105,14 @@ export const MARKER_SHAPES = {
 
 const MARKER_KINDS = ["BUY", "SELL", "INCOME", "SPLIT"] as const;
 const DASH = [6, 4]; // the dashed stretches differ by their dash, not only by colour
-const BOTTOM = 1; // the hidden axis of the sample days and of the trades without a price
+const VALUE = 1; // the value of the position, on the right (D-209)
+const BOTTOM = 2; // the hidden axis of the sample days and of the trades without a price
+
+/** The value of the position (D-209): a line alone, no area, so the bottom row of trades (● and
+ * ◆ in `--chart-4`) sits on the plain surface as before; in `--chart-3`, 2 px against the
+ * price's 2.5 px, on its own axis from zero on the right, named with its currency in the
+ * legend. Judged on the review shots, the dark theme and a phone included. */
+export const VALUE_STYLE = { slot: 2, width: 2, area: false } as const;
 // The bottom row of trades: a little larger and lifted clear of the axis line (its centre
 // this many pixels above the baseline), so the ◆ and the ● read on every theme.
 export const BOTTOM_SIZE = 14;
@@ -148,6 +160,48 @@ export function lineData(history: Pick<PriceHistory, "points" | "segments">) {
   return runs;
 }
 
+/** The value of the position as two series, solid and dashed, one stretch per pair of
+ * consecutive sample days that both have a value: dashed when either day's price, as the
+ * server names its source, is not a provider close (stale, manual, none), so the value dashes
+ * where the price line does; a day without a value (not held yet, no rate) is a gap. */
+export function valueData(days: readonly PriceDay[]) {
+  const runs: Record<"SOLID" | "DASHED", Pair[]> = { SOLID: [], DASHED: [] };
+  let last: "SOLID" | "DASHED" | null = null;
+  for (let i = 1; i < days.length; i++) {
+    const [a, b] = [days[i - 1], days[i]];
+    if (a.value === null || b.value === null) {
+      last = null;
+      continue;
+    }
+    const style = a.source === "PROVIDER" && b.source === "PROVIDER" ? "SOLID" : "DASHED";
+    const run = runs[style];
+    if (last !== style) {
+      if (run.length > 0) run.push([dayOf(a.day), null]); // a break
+      run.push([dayOf(a.day), Number(a.value)]);
+    }
+    run.push([dayOf(b.day), Number(b.value)]);
+    last = style;
+  }
+  return runs;
+}
+
+/** The lowest and the highest real price in the range (the first day each was reached), for
+ * the text alternative: chosen among the server's prices, none computed; null with fewer than
+ * two distinct prices. A price from before the range does not count. */
+export function priceExtremes(
+  history: Pick<PriceHistory, "points" | "days">,
+): { low: PricePoint; high: PricePoint } | null {
+  const from = history.days[0]?.day;
+  const inRange = from === undefined ? [] : history.points.filter((p) => p.day >= from);
+  if (inRange.length < 2) return null;
+  let [low, high] = [inRange[0], inRange[0]];
+  for (const point of inRange) {
+    if (Number(point.price) < Number(low.price)) low = point;
+    if (Number(point.price) > Number(high.price)) high = point;
+  }
+  return low.price === high.price ? null : { low, high };
+}
+
 /** Where a trade's symbol sits: at its price in today's units on the price axis, or, with no
  * price of its own (income, a split, a trade in another currency), in a row along the bottom
  * of the plot: the browser places it at no price it would have to invent. */
@@ -176,7 +230,8 @@ export function priceChart(
     i === 0 ? first : times[i],
   );
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
-  const [price, pmc] = [theme.colors[0], theme.colors[1]];
+  const compact = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
+  const [price, pmc, worth] = [theme.colors[0], theme.colors[1], theme.colors[VALUE_STYLE.slot]];
   const runs = lineData(history);
   const line = (data: Pair[], dashed: boolean) => ({
     type: "line" as const,
@@ -187,7 +242,24 @@ export function priceChart(
     lineStyle: { color: price, width: 2.5, type: dashed ? DASH : ("solid" as const) },
     itemStyle: { color: price },
   });
-  const series: object[] = [line(runs.SOLID, false), line(runs.DASHED, true)];
+  const values = valueData(days);
+  const valueLine = (data: Pair[], dashed: boolean) => ({
+    type: "line" as const,
+    silent: true,
+    yAxisIndex: VALUE,
+    showSymbol: false,
+    symbol: "none",
+    data,
+    lineStyle: { color: worth, width: VALUE_STYLE.width, type: dashed ? DASH : ("solid" as const) },
+    itemStyle: { color: worth },
+  });
+  // Drawn first, behind the price, the average cost and the trades.
+  const series: object[] = [
+    valueLine(values.SOLID, false),
+    valueLine(values.DASHED, true),
+    line(runs.SOLID, false),
+    line(runs.DASHED, true),
+  ];
   if (history.segments.length === 0 && points.length === 1) {
     // A lone price with no segment to draw: a dot, so it is seen.
     series.push({
@@ -282,6 +354,16 @@ export function priceChart(
         splitNumber: 3,
         axisLabel: { color: theme.muted, formatter: (value: number) => number.format(value) },
         splitLine: { lineStyle: { color: theme.muted, opacity: 0.25 } },
+      },
+      {
+        // The value of the position: a sum, so from zero (as the dashboard's, D-206), on the
+        // right; no split lines of its own, so the plot keeps one grid, the price's.
+        type: "value" as const,
+        position: "right" as const,
+        min: VALUE_AXIS_MIN,
+        splitNumber: 3,
+        axisLabel: { color: theme.muted, formatter: (value: number) => compact.format(value) },
+        splitLine: { show: false },
       },
       { type: "value" as const, min: 0, max: 1, show: false },
     ],

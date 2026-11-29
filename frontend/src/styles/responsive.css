@@ -531,7 +531,7 @@
 
   /* The price chart's readout says its source in words: room for them on more lines. */
   .price-card {
-    --history-readout-height: 7.2rem;
+    --history-readout-height: 8.6rem;
   }
 
   .range-tabs {

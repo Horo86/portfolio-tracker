@@ -4,6 +4,10 @@
     "price": "Prezzo",
     "pmc": "Prezzo medio di carico",
     "dashed": "Tratteggiato: prezzo a mano o non aggiornato",
+    "value": "Valore della posizione",
+    "valueKey": "Valore della posizione ({{currency}}, scala a destra)",
+    "units": "{{quantity}} quote",
+    "nominal": "nominale {{quantity}}",
     "readout": {
       "close": "Chiusura",
       "lastClose": "Ultima chiusura",
@@ -13,9 +17,12 @@
       "manual": "Prezzo a mano",
       "manualOf": "(prezzo a mano del {{day}})",
       "none": "nessun prezzo: nei totali il titolo è valutato al costo",
-      "outOfDate": "non aggiornato"
+      "outOfDate": "non aggiornato",
+      "valueNoRate": "manca un cambio"
     },
     "summary": "Dal {{from}} al {{to}} il prezzo nei totali è passato da {{priceFrom}} a {{priceTo}}.",
+    "valueSummary": "Valore della posizione dal {{from}} al {{to}}: da {{valueFrom}} a {{valueTo}}.",
+    "extremes": "Prezzo più basso {{low}} il {{lowDay}}, più alto {{high}} il {{highDay}}.",
     "table": {
       "caption": "Prezzo nei totali, giorno per giorno",
       "price": "Prezzo nei totali",
@@ -41,7 +48,8 @@
       "suspect": "In alcuni giorni dei tuoi acquisti o vendite la fonte dà prezzi lontani da quelli pagati: può averli rettificati per un'operazione sul titolo che l'app non conosce (per esempio una scissione), o manca un frazionamento. I valori passati di questo titolo possono essere sbagliati.",
       "pmcUnavailable_one": "Prezzo medio non mostrato: il titolo è quotato in {{quote}} e il conto è in {{account}}.",
       "pmcUnavailable_other": "Prezzo medio non mostrato: il titolo è quotato in {{quote}} e alcuni conti in vista sono in {{account}}.",
-      "noPrice": "Nessun prezzo in questo periodo: il titolo è valutato al costo."
+      "noPrice": "Nessun prezzo in questo periodo: il titolo è valutato al costo.",
+      "valueUnavailable": "Il valore della posizione non comprende le parti in {{currency}}: non c'è un cambio."
     }
   }
 }

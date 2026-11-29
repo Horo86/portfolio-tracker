@@ -8,6 +8,7 @@ import { api } from "../api/client";
 import type { Account, PriceDay, PriceHistory, PriceMarker, PriceRange } from "../api/types";
 import type { ChartTheme } from "../chartOptions";
 import { formatDay } from "../format/date";
+import { formatMoney, formatQuantity } from "../format/decimal";
 import { quotePrice } from "../format/quotePrice";
 import { HISTORY_TEXTS, PRICE_HISTORY_TEXTS } from "../historyTexts";
 import { useScreenTexts } from "../i18n";
@@ -17,6 +18,7 @@ import {
   PRICE_RANGES,
   type PriceNote,
   priceChart,
+  priceExtremes,
   priceNotes,
   readPriceRange,
   writePriceRange,
@@ -105,6 +107,7 @@ export default function PriceChartCard({ account, accounts, assetId, bond, searc
 }
 
 type Price = (value: string) => string;
+type Money = (value: string) => string;
 
 type ViewProps = {
   history: PriceHistory;
@@ -122,6 +125,7 @@ function PriceView({ history, account, accounts, bond, search }: ViewProps) {
   const [pointer, setPointer] = useState<number | null>(null);
   const unit = { quote_unit: history.quote_unit, quote_currency: history.currency };
   const price: Price = (value) => quotePrice(t, unit, value, locale);
+  const money: Money = (value) => formatMoney(value, history.value_currency, locale);
   const build = useCallback(
     (colors: ChartTheme, animation: boolean, width: number) =>
       priceChart(history, colors, animation, width, locale),
@@ -138,10 +142,12 @@ function PriceView({ history, account, accounts, bond, search }: ViewProps) {
   const first = days[0];
   const kinds = new Set(markers.map((m) => m.kind));
   const dashed = history.segments.some((s) => s.style === "DASHED");
+  const valued = days.filter((d) => d.value !== null);
+  const extremes = priceExtremes(history);
 
   return (
     <>
-      {day && <Readout day={day} markers={markers} price={price} bond={bond} />}
+      {day && <Readout day={day} markers={markers} price={price} money={money} bond={bond} />}
       <StepCaption step={history.step} firstDay={history.first_day} />
       {days.length >= 2 && (
         <>
@@ -154,6 +160,12 @@ function PriceView({ history, account, accounts, bond, search }: ViewProps) {
               <li>
                 <span className="history-key history-key-invested" />
                 {t("priceHistory.pmc")}
+              </li>
+            )}
+            {valued.length > 0 && (
+              <li>
+                <span className="history-key price-key-value" />
+                {t("priceHistory.valueKey", { currency: history.value_currency })}
               </li>
             )}
             {(["BUY", "SELL", "INCOME", "SPLIT"] as const)
@@ -181,6 +193,26 @@ function PriceView({ history, account, accounts, bond, search }: ViewProps) {
             to: formatDay(days[last].day, locale),
             priceFrom: price(first.price),
             priceTo: price(days[last].price),
+          })}
+        </p>
+      )}
+      {valued.length >= 2 && valued.at(-1)?.day === days[last].day && (
+        <p className="small history-summary">
+          {t("priceHistory.valueSummary", {
+            from: formatDay(valued[0].day, locale),
+            to: formatDay(days[last].day, locale),
+            valueFrom: money(valued[0].value as string),
+            valueTo: money(days[last].value as string),
+          })}
+        </p>
+      )}
+      {extremes && (
+        <p className="small history-summary">
+          {t("priceHistory.extremes", {
+            low: price(extremes.low.price),
+            lowDay: formatDay(extremes.low.day, locale),
+            high: price(extremes.high.price),
+            highDay: formatDay(extremes.high.day, locale),
           })}
         </p>
       )}
@@ -224,11 +256,11 @@ function kindLabel(t: T, kind: PriceMarker["kind"], bond: boolean, marker?: Pric
   }
 }
 
-type ReadoutProps = { day: PriceDay; markers: PriceMarker[]; price: Price; bond: boolean };
+type ReadoutProps = { day: PriceDay; markers: PriceMarker[]; price: Price; money: Money; bond: boolean };
 
 /** The day under the pointer, else the valuation day: the price the totals used, said by its
  * source (D-207), the average cost and that day's trades, from the server's figures. */
-function Readout({ day, markers, price, bond }: ReadoutProps) {
+function Readout({ day, markers, price, money, bond }: ReadoutProps) {
   const { t, i18n } = useTranslation();
   const date = (value: string) => formatDay(value, i18n.language);
   const source = daySource(day);
@@ -279,6 +311,26 @@ function Readout({ day, markers, price, bond }: ReadoutProps) {
             {t("priceHistory.pmc")} <span className="num">{price(day.pmc)}</span>
           </li>
         )}
+        {day.quantity !== null && (
+          <li>
+            {t("priceHistory.value")}{" "}
+            {day.value !== null ? (
+              <span className="num">{money(day.value)}</span>
+            ) : (
+              t("priceHistory.readout.valueNoRate")
+            )}
+            {" · "}
+            {t(bond ? "priceHistory.nominal" : "priceHistory.units", {
+              quantity: formatQuantity(day.quantity, i18n.language),
+            })}
+            {day.value !== null && day.value_partial && (
+              <>
+                {" "}
+                <span className="pill pill-warning">{t("accounts.partial")}</span>
+              </>
+            )}
+          </li>
+        )}
         {trades.map((m) => (
           <li key={m.transaction_id}>{kindLabel(t, m.kind, bond, m)}</li>
         ))}
@@ -301,6 +353,8 @@ function NoteText({ note, currency, assetId, search }: NoteProps) {
         quote: currency,
         account: note.currencies.join(", "),
       });
+    case "valueUnavailable":
+      return t("priceHistory.notes.valueUnavailable", { currency: note.currencies.join(", ") });
     case "noPrice":
       return (
         <>
