@@ -4,6 +4,8 @@ What changed in each version of Portfolio Tracker, newest first. "Unreleased" co
 
 ## Unreleased
 
+## 1.2.0-rc.2
+
 ### Added
 - The price chart on a security's page also shows what your position was worth over time, on its own scale on the right, in the currency of the view.
 
