@@ -2,12 +2,12 @@ import { expect, type Locator, type Page, test } from "./fixtures";
 
 import { MARKET } from "../playwright.config";
 import type { PriceHistory } from "../src/api/types";
-import { formatDay } from "../src/format/date";
 import { apiPost, DEMO, logIn } from "./helpers";
 import { marketInvestor } from "./marketUsers";
 
 // The price chart of a security's page (D-207). On the development data (in Italian): a
-// security priced only by hand (a dashed line, the table), the keyboard path, a range change.
+// security priced only by hand (a dashed line, the table), the keyboard path, a range change
+// among the dashboard's six (D-209).
 // On the fake market server: the long invented series (backend/tests/e2e_market_server.py)
 // with a solid line, the hole of ten weekdays drawn dashed and a null day that breaks nothing,
 // a split's marker, the "being updated" note and the Q6 note. The CSP guard of fixtures.ts
@@ -61,14 +61,10 @@ async function pointAt(page: Page, card: Locator, share: number, tap = false) {
   }
 }
 
-async function openTables(card: Locator, name: string) {
+async function openTrades(card: Locator, name: string) {
   await card.getByText(name, { exact: true }).click();
   return card.getByRole("table").first();
 }
-
-/** The source cell of a day's row in the first table. */
-const sourceOf = (table: Locator, day: string) =>
-  table.getByRole("row").filter({ has: table.page().getByRole("rowheader", { name: day, exact: true }) }).locator("td").nth(1);
 
 test.describe("the price chart on the development data", () => {
   async function worldEtf(page: Page) {
@@ -80,7 +76,7 @@ test.describe("the price chart on the development data", () => {
     return card;
   }
 
-  test("a security priced only by hand: a dashed line, no solid one, the table's last row its price", async ({
+  test("a security priced only by hand: a dashed line, no solid one, the readout the value card's", async ({
     page,
   }) => {
     const card = await worldEtf(page);
@@ -96,42 +92,44 @@ test.describe("the price chart on the development data", () => {
     });
     expect(order[0]).toBeLessThan(order[1]);
     expect(order[1]).toBeLessThan(order[2]);
-    await expect(card.getByRole("radio", { name: "Da quando lo possiedi" })).toBeChecked();
+    await expect(card.getByRole("radio", { name: "Tutto" })).toBeChecked();
     await expect(card.getByText("Tratteggiato: prezzo a mano o non aggiornato")).toBeVisible();
     // The readout says the valuation day inside the dashed stretch, by its manual price.
     await expect(card.locator(".history-readout-main")).toContainText("nessun dato in questo giorno · nei totali:");
     await expect(card.locator(".history-readout-main")).toContainText("(prezzo a mano del");
 
-    const table = await openTables(card, "Mostra i dati in tabella");
-    const last = table.locator("tbody tr").last();
-    await expect(last.locator("td").nth(1)).toContainText("Prezzo a mano del");
-    // The price the totals used on the valuation day is the price in the value card.
-    const valueLine = await page.getByRole("region", { name: "Valore della posizione" }).locator("p.small").textContent();
+    // The price the totals used on the valuation day is the price in the value card, and the
+    // value of the position (D-209) is the card's figure.
+    const valueCard = page.getByRole("region", { name: "Valore della posizione" });
+    const valueLine = await valueCard.locator("p.small").textContent();
     const shown = valueLine?.match(/× (.+?) ·/)?.[1];
     expect(shown).toBeTruthy();
-    await expect(last.locator("td").first()).toHaveText(shown as string);
+    await expect(card.locator(".history-readout-main")).toContainText(shown as string);
+    const figure = (await valueCard.locator("p.figure").textContent()) as string;
+    await expect(card.locator(".history-readout")).toContainText(`Valore della posizione ${figure}`);
   });
 
-  test("the keyboard path: the ranges with the arrows, then the tables; the chart never focused", async ({
+  test("the keyboard path: the ranges with the arrows, then the trades; the chart never focused", async ({
     page,
   }) => {
     const card = await worldEtf(page);
-    const since = card.getByRole("radio", { name: "Da quando lo possiedi" });
+    const since = card.getByRole("radio", { name: "Tutto" });
     await since.focus();
-    const asked = page.waitForResponse((r) => r.url().includes("/history?range=1Y"));
+    const asked = page.waitForResponse((r) => r.url().includes("/history?range=5Y"));
     await page.keyboard.press("ArrowLeft");
     expect((await asked).ok()).toBe(true);
-    await expect(card.getByRole("radio", { name: "1A" })).toBeChecked();
-    await expect(card.getByRole("radio", { name: "1A" })).toBeFocused();
-    await page.keyboard.press("Tab");
-    const show = card.getByText("Mostra i dati in tabella", { exact: true });
-    await expect(show).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(card.getByRole("table").first()).toBeVisible();
-    // Back to the default for the other tests.
-    await card.getByRole("radio", { name: "1A" }).focus();
+    await expect(card.getByRole("radio", { name: "5A" })).toBeChecked();
+    await expect(card.getByRole("radio", { name: "5A" })).toBeFocused();
+    // Back to the default, which has every trade, then on to the trades and their box.
     await page.keyboard.press("ArrowRight");
     await expect(since).toBeChecked();
+    await page.keyboard.press("Tab");
+    const show = card.getByText("Mostra le operazioni", { exact: true });
+    await expect(show).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(card.getByRole("table", { name: "Operazioni nel periodo" })).toBeVisible();
+    await page.keyboard.press("Tab");
+    await expect(card.getByRole("region", { name: "Operazioni nel periodo" })).toBeFocused();
   });
 
   test("a range change asks its own range and is remembered", async ({ page }) => {
@@ -144,7 +142,7 @@ test.describe("the price chart on the development data", () => {
     await expect(card.locator(".history-chart svg")).toBeVisible();
     await page.reload();
     await expect(page.getByRole("radio", { name: "6M" })).toBeChecked();
-    await page.getByRole("radio", { name: "Da quando lo possiedi" }).click();
+    await page.getByRole("radio", { name: "Tutto" }).click();
   });
 });
 
@@ -206,13 +204,34 @@ test.describe("the price chart on the fake market server", () => {
     // The PMC line: thin and solid, in the second colour.
     expect(await drawnPaths(card, false, "1.5")).toBe(1);
     await expect(card.getByText(/^From .* some prices or rates were not up to date/)).toBeVisible();
+    // The null day reads the close before it, not a gap (the readout's text is unit-tested).
+    const sample = history.days.find((d) => d.day === day);
+    expect([sample?.source, sample?.price_day]).toEqual(["PROVIDER", before]);
+  });
 
-    const table = await openTables(card, "Show the data in a table");
-    await expect(table.getByRole("cell", { name: /^Last known price, of .*out of date$/ }).first()).toBeVisible();
-    const nullRow = sourceOf(table, formatDay(day, "en"));
-    await expect(nullRow).toHaveText(`Close of ${formatDay(before, "en")}`);
-    await expect(table.getByRole("rowheader", { name: formatDay(before, "en"), exact: true })).toBeVisible();
-    await expect(sourceOf(table, formatDay(before, "en"))).toHaveText("Close");
+  test("the position's value line, the dashboard's ranges and their sampling (D-209)", async ({ page }) => {
+    const card = await investor(page, "price-value", [["BUY", daysAgo(4 * 365), buy("50.00")]]);
+    const valuePaths = () => drawnPaths(card, false, "2");
+    await expect(card.locator(".range-tab span")).toHaveText(["1M", "6M", "1Y", "3Y", "5Y", "All"]);
+    await expect(card.getByRole("radio", { name: "All" })).toBeChecked();
+    await expect.poll(valuePaths).toBeGreaterThan(0);
+    await expect(card.locator(".history-legend")).toContainText("Position value (EUR, right scale)");
+    // On the valuation day the readout's value is the value card's figure.
+    const figure = (await page.getByRole("region", { name: "Position value" }).locator("p.figure").textContent()) as string;
+    await expect(card.locator(".history-readout")).toContainText(`Position value ${figure} · 10 units`);
+    for (const [label, range, step] of [["3Y", "3Y", "WEEK"], ["1M", "1M", "DAY"]] as const) {
+      const answered = page.waitForResponse((r) => r.url().includes(`/history?range=${range}`));
+      await card.getByRole("radio", { name: label }).click();
+      const history = (await (await answered).json()) as PriceHistory;
+      expect([history.range, history.step]).toEqual([range, step]);
+      expect(history.days.at(-1)?.value).not.toBeNull();
+      await expect(card).toHaveAttribute("aria-busy", "false");
+      const caption = card.getByText(/^One point per week \(the Sunday\), from /);
+      if (step === "WEEK") await expect(caption).toBeVisible();
+      else await expect(caption).toHaveCount(0);
+      await expect.poll(valuePaths).toBeGreaterThan(0);
+    }
+    await card.getByRole("radio", { name: "All" }).click();
   });
 
   test("the readout follows the mouse and returns to the valuation day", async ({ page }) => {
@@ -234,10 +253,14 @@ test.describe("the price chart on the fake market server", () => {
       card.getByText("The price history is being updated: past values may change at the next update."),
     ).toBeVisible();
     await expect(card.locator(".history-legend")).toContainText("Split");
-    await openTables(card, "Show the data in a table");
+    await openTrades(card, "Show the trades");
     const trades = card.getByRole("table", { name: "Trades in this period" });
     await expect(trades.getByRole("cell", { name: "Split 2:1" })).toBeVisible();
     await expect(card.getByText("Prices in today's shares, after splits.")).toBeVisible();
+    // The trades in their own box (D-209): named, focusable, its height capped.
+    const box = card.getByRole("region", { name: "Trades in this period" });
+    await expect(box).toHaveAttribute("tabindex", "0");
+    await expect(box).toHaveCSS("max-height", "320px");
   });
 
   test("purchases far from the source's closes: the Q6 note", async ({ page }) => {

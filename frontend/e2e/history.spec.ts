@@ -167,6 +167,30 @@ test.describe("the history card on the fake market server", () => {
     await expect(card.getByText("• = some prices or rates were not up to date that day.")).toBeVisible();
   });
 
+  test("the table sits in a box of its own height that scrolls, its header in view (D-209)", async ({ page }) => {
+    await investor(page, "history-scroll");
+    await page.goto("/");
+    const card = page.getByRole("region", { name: "Value over time" });
+    await expect(card.getByRole("radio", { name: "1Y" })).toBeChecked();
+    await openTable(card, "Show the data in a table"); // a year, every day: hundreds of rows
+    const box = card.getByRole("region", { name: "Value of securities and invested capital" });
+    await expect(box).toBeVisible();
+    const [client, scroll] = await box.evaluate((el) => [el.clientHeight, el.scrollHeight]);
+    expect(client).toBeLessThanOrEqual(320);
+    expect(scroll).toBeGreaterThan(client * 10);
+    // A keyboard reaches it and scrolls it; the header row stays at its top.
+    await box.focus();
+    await expect(box).toBeFocused();
+    await page.keyboard.press("End");
+    await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    const [header, top] = await box.evaluate((el) => [
+      (el.querySelector("thead th") as HTMLElement).getBoundingClientRect().top,
+      el.getBoundingClientRect().top,
+    ]);
+    expect(Math.abs(header - top)).toBeLessThanOrEqual(2);
+    await expect(box.getByRole("row").last()).toBeInViewport();
+  });
+
   test("a split two days old: the history is being updated", async ({ page }) => {
     const { account, asset } = await investor(page, "history-split");
     await apiPost(page, "/transactions", {

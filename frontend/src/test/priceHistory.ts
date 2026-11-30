@@ -9,19 +9,20 @@ export const ASSET_ID = "00000000-0000-4000-8000-0000000000b2";
 export const ACCOUNT_ID = "00000000-0000-4000-8000-0000000000a1";
 
 const day = (d: string, price: string | null, price_day: string | null,
-             source: PriceDay["source"], pmc: string | null = "95.50"): PriceDay =>
-  ({ day: d, price, price_day, source, pmc }); // prettier-ignore
+             source: PriceDay["source"], quantity: string, value: string,
+             pmc: string | null = "95.50"): PriceDay =>
+  ({ day: d, price, price_day, source, pmc, quantity, value, value_partial: false }); // prettier-ignore
 
 export const DAYS: PriceDay[] = [
-  day("2026-10-01", null, null, "NONE", null),
-  day("2026-10-02", "100.00", "2026-10-02", "PROVIDER"),
-  day("2026-10-03", "100.00", "2026-10-02", "PROVIDER"), // a Saturday: the last close
-  day("2026-10-05", "101.25", "2026-10-05", "PROVIDER"),
-  day("2026-10-14", "101.25", "2026-10-05", "STALE"),
-  day("2026-10-15", "103.40", "2026-10-15", "PROVIDER"),
-  day("2026-10-20", "104.00", "2026-10-20", "MANUAL"),
-  day("2026-10-24", "104.00", "2026-10-20", "MANUAL"),
-];
+  day("2026-10-01", null, null, "NONE", "20", "1910.00", null), // valued at cost
+  day("2026-10-02", "100.00", "2026-10-02", "PROVIDER", "20", "2000.00"),
+  day("2026-10-03", "100.00", "2026-10-02", "PROVIDER", "20", "2000.00"), // a Saturday: the last close
+  day("2026-10-05", "101.25", "2026-10-05", "PROVIDER", "10", "1012.50"),
+  day("2026-10-14", "101.25", "2026-10-05", "STALE", "10", "1012.50"),
+  day("2026-10-15", "103.40", "2026-10-15", "PROVIDER", "10", "1034.00"),
+  day("2026-10-20", "104.00", "2026-10-20", "MANUAL", "10", "1040.00"),
+  day("2026-10-24", "104.00", "2026-10-20", "MANUAL", "10", "1040.00"),
+]; // prettier-ignore
 
 export const PRICE_HISTORY: PriceHistory = {
   asset_id: ASSET_ID,
@@ -55,6 +56,8 @@ export const PRICE_HISTORY: PriceHistory = {
   stale: [{ start: "2026-10-14", end: "2026-10-14" }],
   pmc_unavailable: [],
   adjusted_suspect: false,
+  value_currency: "EUR",
+  value_unavailable: [],
   history_pending: false,
   history_unverified: 0,
 }; // prettier-ignore
@@ -68,7 +71,7 @@ export const PLAIN: Partial<PriceHistory> = {
   stale: [],
 };
 
-const RANGES = ["6M", "1Y", "MAX"] as const;
+const RANGES = ["1M", "6M", "1Y", "3Y", "5Y", "MAX"] as const;
 
 /** The price routes of the given securities in the given views ("/portfolio",
  * "/accounts/<id>"), every range answered with `history` (its `range` set to the one asked). */

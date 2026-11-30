@@ -2161,11 +2161,38 @@ h1 + .state-card {
   white-space: nowrap;
 }
 
+/* A long table in a box of its own height that scrolls (D-209): the dashboard's points and a
+   security's trades, never a list that makes the page endless. Focusable, with a name, so a
+   keyboard can scroll it; its header stays in view while it scrolls. */
+.history-scroll {
+  max-height: 20rem;
+  overflow: auto;
+  border-radius: var(--radius-control);
+}
+
+.history-scroll:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.history-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+
 /* The price chart of a security's page (D-207): the history card's look, a readout of two
    lines (the source of the price says more than a figure), the trades told apart by shape in
    the legend and the trades table, the dashed stretches by their dash. */
 .price-card {
-  --history-readout-height: 4.6rem;
+  --history-readout-height: 5.8rem;
+}
+
+/* The value of the position (D-209): a line alone in the third colour, no area. */
+.price-key-value {
+  height: 2.5px;
+  background: var(--chart-3);
 }
 
 .price-key-dashed {

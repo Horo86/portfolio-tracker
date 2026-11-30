@@ -696,8 +696,8 @@ export type ValueHistory = {
   history_unverified: number;
 };
 
-/** The price chart's ranges (D-204): "6M", "1Y", and since the first transaction in view. */
-export type PriceRange = "6M" | "1Y" | "MAX";
+/** The price chart's ranges: the dashboard's six (D-209, amending D-204 (5)). */
+export type PriceRange = HistoryRange;
 
 /** A real price in today's share units and the quote unit (D-201, D-203). */
 export type PricePoint = { day: string; price: DecimalStr; kind: "PROVIDER" | "MANUAL" };
@@ -714,6 +714,12 @@ export type PriceDay = {
   price_day: string | null;
   source: "PROVIDER" | "MANUAL" | "STALE" | "NONE";
   pmc: DecimalStr | null;
+  // The position (D-209): the quantity in today's share units (null before the first purchase
+  // in view) and its value in `value_currency` (0 once sold; null when not held yet or no part
+  // could be converted); `value_partial` when some part could not be converted.
+  quantity: DecimalStr | null;
+  value: DecimalStr | null;
+  value_partial: boolean;
 };
 
 /** A transaction of the security in view, never a point of the line. `price`: BUY and SELL
@@ -744,6 +750,8 @@ export type PriceHistory = {
   stale: DateRange[];
   pmc_unavailable: string[];
   adjusted_suspect: boolean;
+  value_currency: string; // the reporting currency over all accounts, the account's in one
+  value_unavailable: string[]; // currencies the value needs that have no rate at all
   history_pending: boolean;
   history_unverified: number;
 };

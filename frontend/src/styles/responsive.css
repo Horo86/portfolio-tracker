@@ -529,9 +529,15 @@
     align-items: flex-start;
   }
 
+  /* Its table's rows are cards here, taller than rows: a box of a reasonable height that
+     scrolls, under half of a phone held upright (D-209). */
+  .history-scroll {
+    max-height: min(24rem, 60vh);
+  }
+
   /* The price chart's readout says its source in words: room for them on more lines. */
   .price-card {
-    --history-readout-height: 7.2rem;
+    --history-readout-height: 8.6rem;
   }
 
   .range-tabs {

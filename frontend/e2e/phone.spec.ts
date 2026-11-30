@@ -315,14 +315,14 @@ test("phone: the history card's ranges, readout and table as cards (D-206)", asy
   await expectNoSidewaysScroll(page);
 });
 
-test("phone: the price chart's ranges, readout, markers and tables as cards (D-207)", async ({ page }) => {
+test("phone: the price chart's ranges, readout, value, markers and trades as cards (D-207, D-209)", async ({ page }) => {
   const { stock } = await phoneInvestor(page, "phone-price");
   await page.goto(`/holdings/${stock}`);
   const card = page.getByRole("region", { name: "Price and average cost" });
   await expect(card.locator(".history-chart svg")).toBeVisible();
-  // Three buttons of at least 44 px, on one row at 390 px.
+  // The dashboard's six buttons of at least 44 px, on one row at 390 px (D-209).
   const tabs = card.locator(".range-tab span");
-  await expect(tabs).toHaveCount(3);
+  await expect(tabs).toHaveCount(6);
   const boxes = await tabs.evaluateAll((spans) =>
     spans.map((span) => span.getBoundingClientRect()).map((r) => [r.width, r.height, r.top]),
   );
@@ -335,6 +335,7 @@ test("phone: the price chart's ranges, readout, markers and tables as cards (D-2
   const readout = card.locator(".history-readout");
   await expect(readout).toContainText("in the totals:");
   await expect(readout).toContainText("Average cost");
+  await expect(readout).toContainText("Position value");
   const above = await page.evaluate(() => {
     const top = (s: string) => document.querySelector(s)?.getBoundingClientRect().top ?? 0;
     return top(".price-card .history-readout") < top(".price-card .history-chart");
@@ -345,13 +346,20 @@ test("phone: the price chart's ranges, readout, markers and tables as cards (D-2
   // first day, before the first Sunday of this weekly series: the route leaves it out).
   const legend = card.locator(".history-legend");
   for (const kind of ["sell", "income"]) await expect(legend.locator(`.price-marker-${kind}`)).toHaveCount(1);
-  // Both tables as cards: a row is a grid of label above value.
-  await card.getByText("Show the data in a table", { exact: true }).click();
-  for (const name of ["Price in the totals, day by day", "Trades in this period"]) {
-    const row = card.getByRole("table", { name }).locator("tbody tr").first();
-    await expect(row).toBeVisible();
-    expect(await row.evaluate((tr) => getComputedStyle(tr).display)).not.toBe("table-row");
-  }
+  // The value of the position on its right axis, drawn at phone width (D-209).
+  await expect
+    .poll(() =>
+      card
+        .locator(".history-chart svg path[stroke-width='2']")
+        .evaluateAll((paths) => paths.filter((p) => (p.getAttribute("d") ?? "") !== "").length),
+    )
+    .toBeGreaterThan(0);
+  // The trades as cards: a row is a grid of label above value, in a box that scrolls.
+  await card.getByText("Show the trades", { exact: true }).click();
+  const row = card.getByRole("table", { name: "Trades in this period" }).locator("tbody tr").first();
+  await expect(row).toBeVisible();
+  expect(await row.evaluate((tr) => getComputedStyle(tr).display)).not.toBe("table-row");
+  await expect(card.getByRole("region", { name: "Trades in this period" })).toBeVisible();
   await expectNoSidewaysScroll(page);
 });
 

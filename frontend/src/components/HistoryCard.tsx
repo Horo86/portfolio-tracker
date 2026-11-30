@@ -14,7 +14,7 @@ import { HISTORY_TEXTS } from "../historyTexts";
 import { useScreenTexts } from "../i18n";
 import { useShownTheme } from "../theme";
 import { TONE } from "./GainsCard";
-import { ChartBox, HistoryPlaceholder, SharedNote, StepCaption } from "./historyParts";
+import { ChartBox, HistoryPlaceholder, ScrollBox, SharedNote, StepCaption } from "./historyParts";
 import { RangeTabs } from "./RangeTabs";
 import { LoadError } from "./Status";
 import { Body, Head, Table, Td, Th, Tr } from "./Table";
@@ -217,48 +217,50 @@ function PointsTable({ points, money }: { points: ValuePoint[]; money: Money }) 
       <summary>{t("history.table.show")}</summary>
       {open && (
         <>
-          <Table cards className="data">
-            <caption className="visually-hidden">{t("history.table.caption")}</caption>
-            <Head>
-              <Tr>
-                <Th scope="col">{t("history.table.day")}</Th>
-                <Th scope="col" className="num">
-                  {t("history.securities")}
-                </Th>
-                <Th scope="col" className="num">
-                  {t("history.invested")}
-                </Th>
-                <Th scope="col" className="num">
-                  {t("history.difference")}
-                </Th>
-              </Tr>
-            </Head>
-            <Body>
-              {points.map((p) => (
-                <Tr key={p.day}>
-                  <Th scope="row">
-                    {formatDay(p.day, i18n.language)}
-                    {p.stale && (
-                      <>
-                        {" "}
-                        <span aria-hidden="true">•</span>
-                        <span className="visually-hidden">{t("history.staleDay")}</span>
-                      </>
-                    )}
+          <ScrollBox label={t("history.table.caption")}>
+            <Table cards className="data">
+              <caption className="visually-hidden">{t("history.table.caption")}</caption>
+              <Head>
+                <Tr>
+                  <Th scope="col">{t("history.table.day")}</Th>
+                  <Th scope="col" className="num">
+                    {t("history.securities")}
                   </Th>
-                  <Td className="num" label={t("history.securities")}>
-                    {money(p.securities)}
-                  </Td>
-                  <Td className="num" label={t("history.invested")}>
-                    {money(p.valued_cost)}
-                  </Td>
-                  <Td className="num" label={t("history.difference")}>
-                    {money(p.unrealized, true)}
-                  </Td>
+                  <Th scope="col" className="num">
+                    {t("history.invested")}
+                  </Th>
+                  <Th scope="col" className="num">
+                    {t("history.difference")}
+                  </Th>
                 </Tr>
-              ))}
-            </Body>
-          </Table>
+              </Head>
+              <Body>
+                {points.map((p) => (
+                  <Tr key={p.day}>
+                    <Th scope="row">
+                      {formatDay(p.day, i18n.language)}
+                      {p.stale && (
+                        <>
+                          {" "}
+                          <span aria-hidden="true">•</span>
+                          <span className="visually-hidden">{t("history.staleDay")}</span>
+                        </>
+                      )}
+                    </Th>
+                    <Td className="num" label={t("history.securities")}>
+                      {money(p.securities)}
+                    </Td>
+                    <Td className="num" label={t("history.invested")}>
+                      {money(p.valued_cost)}
+                    </Td>
+                    <Td className="num" label={t("history.difference")}>
+                      {money(p.unrealized, true)}
+                    </Td>
+                  </Tr>
+                ))}
+              </Body>
+            </Table>
+          </ScrollBox>
           {stale && <p className="muted small">{t("history.table.staleLegend")}</p>}
         </>
       )}

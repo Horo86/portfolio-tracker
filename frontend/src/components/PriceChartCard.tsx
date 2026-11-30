@@ -8,6 +8,7 @@ import { api } from "../api/client";
 import type { Account, PriceDay, PriceHistory, PriceMarker, PriceRange } from "../api/types";
 import type { ChartTheme } from "../chartOptions";
 import { formatDay } from "../format/date";
+import { formatMoney, formatQuantity } from "../format/decimal";
 import { quotePrice } from "../format/quotePrice";
 import { HISTORY_TEXTS, PRICE_HISTORY_TEXTS } from "../historyTexts";
 import { useScreenTexts } from "../i18n";
@@ -17,12 +18,13 @@ import {
   PRICE_RANGES,
   type PriceNote,
   priceChart,
+  priceExtremes,
   priceNotes,
   readPriceRange,
   writePriceRange,
 } from "../priceChart";
 import { useShownTheme } from "../theme";
-import { ChartBox, HistoryPlaceholder, SharedNote, StepCaption } from "./historyParts";
+import { ChartBox, HistoryPlaceholder, ScrollBox, SharedNote, StepCaption } from "./historyParts";
 import { RangeTabs } from "./RangeTabs";
 import { LoadError } from "./Status";
 import { Body, Head, Table, Td, Th, Tr } from "./Table";
@@ -82,7 +84,7 @@ export default function PriceChartCard({ account, accounts, assetId, bond, searc
           legend={t("history.period")}
           options={PRICE_RANGES}
           value={range}
-          label={(option) => (option === "MAX" ? t("priceHistory.since") : t(`history.ranges.${option}`))}
+          label={(option) => t(`history.ranges.${option}`)}
           onChange={choose}
         />
       </div>
@@ -105,6 +107,7 @@ export default function PriceChartCard({ account, accounts, assetId, bond, searc
 }
 
 type Price = (value: string) => string;
+type Money = (value: string) => string;
 
 type ViewProps = {
   history: PriceHistory;
@@ -122,6 +125,7 @@ function PriceView({ history, account, accounts, bond, search }: ViewProps) {
   const [pointer, setPointer] = useState<number | null>(null);
   const unit = { quote_unit: history.quote_unit, quote_currency: history.currency };
   const price: Price = (value) => quotePrice(t, unit, value, locale);
+  const money: Money = (value) => formatMoney(value, history.value_currency, locale);
   const build = useCallback(
     (colors: ChartTheme, animation: boolean, width: number) =>
       priceChart(history, colors, animation, width, locale),
@@ -138,10 +142,12 @@ function PriceView({ history, account, accounts, bond, search }: ViewProps) {
   const first = days[0];
   const kinds = new Set(markers.map((m) => m.kind));
   const dashed = history.segments.some((s) => s.style === "DASHED");
+  const valued = days.filter((d) => d.value !== null);
+  const extremes = priceExtremes(history);
 
   return (
     <>
-      {day && <Readout day={day} markers={markers} price={price} bond={bond} />}
+      {day && <Readout day={day} markers={markers} price={price} money={money} bond={bond} />}
       <StepCaption step={history.step} firstDay={history.first_day} />
       {days.length >= 2 && (
         <>
@@ -154,6 +160,12 @@ function PriceView({ history, account, accounts, bond, search }: ViewProps) {
               <li>
                 <span className="history-key history-key-invested" />
                 {t("priceHistory.pmc")}
+              </li>
+            )}
+            {valued.length > 0 && (
+              <li>
+                <span className="history-key price-key-value" />
+                {t("priceHistory.valueKey", { currency: history.value_currency })}
               </li>
             )}
             {(["BUY", "SELL", "INCOME", "SPLIT"] as const)
@@ -184,6 +196,26 @@ function PriceView({ history, account, accounts, bond, search }: ViewProps) {
           })}
         </p>
       )}
+      {valued.length >= 2 && valued.at(-1)?.day === days[last].day && (
+        <p className="small history-summary">
+          {t("priceHistory.valueSummary", {
+            from: formatDay(valued[0].day, locale),
+            to: formatDay(days[last].day, locale),
+            valueFrom: money(valued[0].value as string),
+            valueTo: money(days[last].value as string),
+          })}
+        </p>
+      )}
+      {extremes && (
+        <p className="small history-summary">
+          {t("priceHistory.extremes", {
+            low: price(extremes.low.price),
+            lowDay: formatDay(extremes.low.day, locale),
+            high: price(extremes.high.price),
+            highDay: formatDay(extremes.high.day, locale),
+          })}
+        </p>
+      )}
       {notes.length > 0 && (
         <ul className="history-notes muted small">
           {notes.map((note, i) => (
@@ -194,8 +226,7 @@ function PriceView({ history, account, accounts, bond, search }: ViewProps) {
         </ul>
       )}
       {days.length > 0 && (
-        <DataTables
-          days={days}
+        <TradesTable
           markers={markers}
           price={price}
           bond={bond}
@@ -224,11 +255,11 @@ function kindLabel(t: T, kind: PriceMarker["kind"], bond: boolean, marker?: Pric
   }
 }
 
-type ReadoutProps = { day: PriceDay; markers: PriceMarker[]; price: Price; bond: boolean };
+type ReadoutProps = { day: PriceDay; markers: PriceMarker[]; price: Price; money: Money; bond: boolean };
 
 /** The day under the pointer, else the valuation day: the price the totals used, said by its
  * source (D-207), the average cost and that day's trades, from the server's figures. */
-function Readout({ day, markers, price, bond }: ReadoutProps) {
+function Readout({ day, markers, price, money, bond }: ReadoutProps) {
   const { t, i18n } = useTranslation();
   const date = (value: string) => formatDay(value, i18n.language);
   const source = daySource(day);
@@ -279,6 +310,26 @@ function Readout({ day, markers, price, bond }: ReadoutProps) {
             {t("priceHistory.pmc")} <span className="num">{price(day.pmc)}</span>
           </li>
         )}
+        {day.quantity !== null && (
+          <li>
+            {t("priceHistory.value")}{" "}
+            {day.value !== null ? (
+              <span className="num">{money(day.value)}</span>
+            ) : (
+              t("priceHistory.readout.valueNoRate")
+            )}
+            {" · "}
+            {t(bond ? "priceHistory.nominal" : "priceHistory.units", {
+              quantity: formatQuantity(day.quantity, i18n.language),
+            })}
+            {day.value !== null && day.value_partial && (
+              <>
+                {" "}
+                <span className="pill pill-warning">{t("accounts.partial")}</span>
+              </>
+            )}
+          </li>
+        )}
         {trades.map((m) => (
           <li key={m.transaction_id}>{kindLabel(t, m.kind, bond, m)}</li>
         ))}
@@ -301,6 +352,8 @@ function NoteText({ note, currency, assetId, search }: NoteProps) {
         quote: currency,
         account: note.currencies.join(", "),
       });
+    case "valueUnavailable":
+      return t("priceHistory.notes.valueUnavailable", { currency: note.currencies.join(", ") });
     case "noPrice":
       return (
         <>
@@ -313,107 +366,62 @@ function NoteText({ note, currency, assetId, search }: NoteProps) {
   }
 }
 
-type TablesProps = {
-  days: PriceDay[];
+type TradesProps = {
   markers: PriceMarker[];
   price: Price;
   bond: boolean;
   accountName: ((id: string) => string) | null; // over all accounts only
 };
 
-/** Every sample day as the route sampled it, oldest first (the last row is the valuation
- * day), and every trade drawn: the chart's text alternative. Made only once opened. */
-function DataTables({ days, markers, price, bond, accountName }: TablesProps) {
+/** Every trade drawn, oldest first: the markers' text alternative (D-207 (7)). Only the trades
+ * since D-209: a table of every sample day ran to hundreds of rows. In a box of its own height
+ * that scrolls, its header kept in view; the rows made only once opened. No trade in the
+ * range: one line, no toggle. */
+function TradesTable({ markers, price, bond, accountName }: TradesProps) {
   const { t, i18n } = useTranslation();
   const date = (value: string) => formatDay(value, i18n.language);
   const [open, setOpen] = useState(false);
-  const stale = days.some((d) => d.source === "STALE");
+  if (markers.length === 0) return <p className="muted small">{t("priceHistory.trades.none")}</p>;
   const split = markers.some((m) => m.kind === "SPLIT");
   return (
     <details className="history-table" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>{t("history.table.show")}</summary>
+      <summary>{t("priceHistory.trades.show")}</summary>
       {open && (
         <>
-          <Table cards className="data">
-            <caption className="visually-hidden">{t("priceHistory.table.caption")}</caption>
-            <Head>
-              <Tr>
-                <Th scope="col">{t("history.table.day")}</Th>
-                <Th scope="col" className="num">
-                  {t("priceHistory.table.price")}
-                </Th>
-                <Th scope="col">{t("priceHistory.table.source")}</Th>
-                <Th scope="col" className="num">
-                  {t("priceHistory.pmc")}
-                </Th>
-              </Tr>
-            </Head>
-            <Body>
-              {days.map((d) => (
-                <Tr key={d.day}>
-                  <Th scope="row">{date(d.day)}</Th>
-                  <Td className="num" label={t("priceHistory.table.price")}>
-                    {d.price ? price(d.price) : "—"}
-                  </Td>
-                  <Td label={t("priceHistory.table.source")}>
-                    {t(`priceHistory.table.sources.${daySource(d)}`, {
-                      day: d.price_day ? date(d.price_day) : "",
-                    })}
-                    {d.source === "STALE" && (
-                      <>
-                        {" "}
-                        <span aria-hidden="true">•</span>
-                        <span className="visually-hidden">{t("priceHistory.readout.outOfDate")}</span>
-                      </>
-                    )}
-                  </Td>
-                  <Td className="num" label={t("priceHistory.pmc")}>
-                    {d.pmc ? price(d.pmc) : "—"}
-                  </Td>
+          <h3 className="price-trades-heading">{t("priceHistory.trades.heading")}</h3>
+          <ScrollBox label={t("priceHistory.trades.heading")}>
+            <Table cards className="data">
+              <caption className="visually-hidden">{t("priceHistory.trades.heading")}</caption>
+              <Head>
+                <Tr>
+                  <Th scope="col">{t("history.table.day")}</Th>
+                  <Th scope="col">{t("priceHistory.trades.kind")}</Th>
+                  {accountName && <Th scope="col">{t("priceHistory.trades.account")}</Th>}
+                  <Th scope="col" className="num">
+                    {t("priceHistory.trades.price")}
+                  </Th>
                 </Tr>
-              ))}
-            </Body>
-          </Table>
-          {stale && <p className="muted small">{t("history.table.staleLegend")}</p>}
-          {markers.length > 0 && (
-            <>
-              <h3 className="price-trades-heading">{t("priceHistory.trades.heading")}</h3>
-              <Table cards className="data">
-                <caption className="visually-hidden">{t("priceHistory.trades.heading")}</caption>
-                <Head>
-                  <Tr>
-                    <Th scope="col">{t("history.table.day")}</Th>
-                    <Th scope="col">{t("priceHistory.trades.kind")}</Th>
-                    {accountName && <Th scope="col">{t("priceHistory.trades.account")}</Th>}
-                    <Th scope="col" className="num">
-                      {t("priceHistory.trades.price")}
-                    </Th>
+              </Head>
+              <Body>
+                {markers.map((m) => (
+                  <Tr key={m.transaction_id}>
+                    <Th scope="row">{date(m.day)}</Th>
+                    <Td label={t("priceHistory.trades.kind")}>
+                      <span className={`price-marker price-marker-${m.kind.toLowerCase()}`} aria-hidden="true" />
+                      {kindLabel(t, m.kind, bond, m)}
+                    </Td>
+                    {accountName && <Td label={t("priceHistory.trades.account")}>{accountName(m.account_id)}</Td>}
+                    <Td className="num" label={t("priceHistory.trades.price")}>
+                      {m.price ? price(m.price) : "—"}
+                    </Td>
                   </Tr>
-                </Head>
-                <Body>
-                  {markers.map((m) => (
-                    <Tr key={m.transaction_id}>
-                      <Th scope="row">{date(m.day)}</Th>
-                      <Td label={t("priceHistory.trades.kind")}>
-                        <span className={`price-marker price-marker-${m.kind.toLowerCase()}`} aria-hidden="true" />
-                        {kindLabel(t, m.kind, bond, m)}
-                      </Td>
-                      {accountName && (
-                        <Td label={t("priceHistory.trades.account")}>{accountName(m.account_id)}</Td>
-                      )}
-                      <Td className="num" label={t("priceHistory.trades.price")}>
-                        {m.price ? price(m.price) : "—"}
-                      </Td>
-                    </Tr>
-                  ))}
-                </Body>
-              </Table>
-              {split && <p className="muted small">{t("priceHistory.trades.splitNote")}</p>}
-            </>
-          )}
+                ))}
+              </Body>
+            </Table>
+          </ScrollBox>
+          {split && <p className="muted small">{t("priceHistory.trades.splitNote")}</p>}
         </>
       )}
     </details>
   );
 }
-

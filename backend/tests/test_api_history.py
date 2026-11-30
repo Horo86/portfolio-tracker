@@ -214,11 +214,12 @@ def test_an_unknown_range_is_refused(client: TestClient, account, world) -> None
     asset = world["etf"]["id"]
     for path in (f"/portfolio/assets/{asset}/history",
                  f"/accounts/{account['id']}/assets/{asset}/history"):  # fmt: skip
-        for name in ("1M", "3Y", "5Y", "ALL"):
+        for name in ("2Y", "ALL", "1y"):
             response = client.get(f"{V1}{path}", params={"range": name})
             assert response.status_code == 422, (path, name)
-        for name in ("6M", "1Y", "MAX"):
-            assert client.get(f"{V1}{path}", params={"range": name}).status_code == 200
+        for name in ("1M", "6M", "1Y", "3Y", "5Y", "MAX"):  # the dashboard's six (D-209)
+            body = history(client, path, range=name)
+            assert body["range"] == name, (path, name)
 
 
 def test_every_history_route_is_never_cached(client: TestClient, account, world) -> None:
@@ -232,6 +233,75 @@ def test_every_history_route_is_never_cached(client: TestClient, account, world)
 
 
 # --- the price chart of a security -------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["1M", "6M", "1Y", "3Y", "5Y", "MAX"])
+def test_the_last_day_value_of_the_position_is_the_holdings(
+    client: TestClient, account, world, name
+) -> None:
+    """D-209: the value of the position on the valuation day is the holdings list's, over
+    every account in the reporting currency and in one account in its own; so is the
+    quantity, on the valuation day in today's units."""
+    holdings = {p["asset_id"]: p for p in history(client, "/portfolio/positions")["positions"]}
+    for key in ("etf", "by_hand", "at_cost", "us"):
+        asset = world[key]["id"]
+        body = history(client, f"/portfolio/assets/{asset}/history", range=name)
+        last = body["days"][-1]
+        assert body["value_currency"] == "EUR", key
+        assert dec(last["value"]) == dec(holdings[asset]["value"]), (key, name)
+        assert dec(last["quantity"]) == dec(holdings[asset]["quantity"]), (key, name)
+        assert last["value_partial"] is False and body["value_unavailable"] == []
+    for owner, key in ((account, "etf"), (account, "by_hand"), (world["usd"], "us")):
+        rows = history(client, f"/accounts/{owner['id']}/positions")
+        row = next(r for r in rows if r["asset_id"] == world[key]["id"])
+        body = history(client, f"/accounts/{owner['id']}/assets/{row['asset_id']}/history",
+                       range=name)  # fmt: skip
+        assert body["value_currency"] == owner["currency"], key
+        assert dec(body["days"][-1]["value"]) == dec(row["value"]), (key, name)
+
+
+def test_the_value_starts_with_the_purchase_and_needs_a_rate(client: TestClient, account) -> None:
+    """D-209 over the routes: no value before the first purchase in the range, a security of
+    another currency converted at each day's rate, partial before its first rate."""
+    us = post(client, f"{V1}/assets", US_STOCK | {"isin": fake_isin(611)})
+    tx(client, account, "BUY", "2025-12-22", asset_id=us["id"], quantity="2", unit_price="50.00",
+       gross_amount="100.00", total_amount="100.00", affects_cash=False)  # fmt: skip
+    listing(client, fake_isin(611), weekdays(date(2025, 11, 3), date(2026, 1, 14), "55.00"),
+            currency="USD")  # fmt: skip
+    rates(client, "USD", date(2026, 1, 5), "1.10")
+    body = history(client, f"/portfolio/assets/{us['id']}/history", range="1M")
+    by_day = {d["day"]: d for d in body["days"]}
+    assert (body["step"], body["value_currency"]) == ("DAY", "EUR")
+    assert (by_day["2025-12-21"]["quantity"], by_day["2025-12-21"]["value"]) == (None, None)
+    assert by_day["2025-12-23"]["value"] is None and by_day["2025-12-23"]["value_partial"]
+    assert dec(by_day["2026-01-05"]["value"]) == Decimal("100.00")  # 2 x 55.00 / 1.10
+    assert by_day["2026-01-05"]["value_partial"] is False
+    assert body["value_unavailable"] == []
+
+
+def test_the_long_ranges_of_the_price_chart_are_sampled_as_the_dashboards(
+    client: TestClient, account
+) -> None:
+    """1M every day, 3Y and 5Y on Sundays, MAX by month ends beyond five years (D-203 (2),
+    D-209); every trade from the range's start has its marker on every step."""
+    etf = post(client, f"{V1}/assets", ETF | {"isin": fake_isin(612)})
+    tx(client, account, "BUY", "2019-03-06", asset_id=etf["id"], quantity="1",
+       unit_price="10.00", gross_amount="10.00", total_amount="10.00",
+       affects_cash=False)  # fmt: skip
+    tx(client, account, "BUY", "2021-01-15", asset_id=etf["id"], quantity="1",
+       unit_price="11.00", gross_amount="11.00", total_amount="11.00",
+       affects_cash=False)  # fmt: skip
+    listing(client, fake_isin(612), weekdays(date(2019, 1, 1), date(2026, 1, 14), "12.00"))
+    path = f"/portfolio/assets/{etf['id']}/history"
+    expected = {"1M": ("DAY", "2025-12-15", 32), "3Y": ("WEEK", "2023-01-15", 158),
+                "5Y": ("WEEK", "2021-01-17", 262), "MAX": ("MONTH", "2019-03-31", 83)}  # fmt: skip
+    for name, (step, first, count) in expected.items():
+        body = history(client, path, range=name)
+        assert (body["step"], body["first_day"], len(body["days"])) == (step, first, count), name
+        assert body["days"][-1]["day"] == "2026-01-15"
+    five = history(client, path, range="5Y")  # from Friday 15 January 2021
+    assert [m["day"] for m in five["markers"]] == ["2021-01-15"]  # before the first Sunday
+    assert dec(five["days"][0]["value"]) == Decimal("24.00")  # 2 x 12.00
 
 
 def test_provider_closes_give_solid_lines_and_a_gap_gives_a_dashed_one(
@@ -603,16 +673,29 @@ def test_the_sampled_service_equals_the_engine_on_the_whole_series(
             )  # fmt: skip
             assert report.history == full, name
             steps.add(full.step)
-        for asset in (old, young, by_hand):
+        for asset in (old, young, by_hand, us):
             row = service.assets.assets_by_id(db, {UUID(asset["id"])})[UUID(asset["id"])]
-            for name in ("6M", "1Y", "MAX"):
+            for name in ("1M", "6M", "1Y", "3Y", "5Y", "MAX"):
                 report = service.asset_price_history_report(
-                    db, user.id, rows, row, TODAY, name, state
+                    db, user.id, rows, row, TODAY, name, state, "EUR"
                 )
                 full = service.asset_price_history(
-                    engine_assets[row.id], in_view, whole[row.id],
-                    start=service.range_start(name, TODAY), valuation_day=TODAY,
+                    engine_assets[row.id], in_view, whole[row.id], fx=every_rate,
+                    value_currency="EUR", start=service.range_start(name, TODAY),
+                    valuation_day=TODAY,
                 )  # fmt: skip
                 assert report.history == full, (asset["name"], name)
                 steps.add(full.step)
+            if asset is not us:
+                continue
+            usd_view = [a for a in rows if a.currency == "USD"]
+            report = service.asset_price_history_report(
+                db, user.id, usd_view, row, TODAY, "3Y", state, "USD"
+            )
+            full = service.asset_price_history(
+                engine_assets[row.id], service._history_accounts(db, user.id, usd_view),
+                whole[row.id], fx=every_rate, value_currency="USD",
+                start=service.range_start("3Y", TODAY), valuation_day=TODAY,
+            )  # fmt: skip
+            assert report.history == full, (asset["name"], "USD")
     assert steps == {Step.DAY, Step.WEEK, Step.MONTH}

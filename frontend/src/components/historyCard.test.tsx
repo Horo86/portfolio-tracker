@@ -235,6 +235,17 @@ describe("the history card (D-206)", () => {
     expect(region).not.toHaveTextContent("One more day is needed");
   });
 
+  it("puts the table in a named box that scrolls, a keyboard can reach it (D-209)", async () => {
+    dashboard({ points: HISTORY.points.slice(0, 2) });
+    renderApp("/");
+    const region = await card();
+    const table = await openTable(region);
+    const box = table.closest(".history-scroll") as HTMLElement;
+    expect(box).toHaveAttribute("role", "region");
+    expect(box).toHaveAttribute("tabindex", "0");
+    expect(box).toHaveAccessibleName("Value of securities and invested capital");
+  });
+
   it("one point: no chart, the one-day note, the readout and a table of one row", async () => {
     dashboard({ points: [POINT] });
     renderApp("/");

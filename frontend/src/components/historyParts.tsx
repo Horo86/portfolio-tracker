@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ChartProps } from "../charts/Chart";
@@ -81,4 +81,14 @@ export function SharedNote({ note }: { note: Extract<HistoryNote, { kind: Shared
     case "staleMore":
       return t("history.notes.staleMore", { count: note.count });
   }
+}
+
+/** A long table in a box of its own height that scrolls, its header kept in view (D-209): a
+ * named region a keyboard can reach and scroll, never a list that makes the page endless. */
+export function ScrollBox({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="history-scroll" role="region" aria-label={label} tabIndex={0}>
+      {children}
+    </div>
+  );
 }

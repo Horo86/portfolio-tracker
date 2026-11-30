@@ -91,10 +91,10 @@ test("reflow: the investor's pages at 320 px, with long names", async ({ page })
   await fits(page, "holdings");
   await page.goto(`/holdings/${one}`);
   await heading(page, ONE_WORD);
-  // The price chart (D-207): its three range buttons and its readout, the tables opened.
+  // The price chart (D-207, D-209): its six range buttons and its readout, the trades opened.
   const prices = page.getByRole("region", { name: "Price and average cost" });
   await expect(prices.locator(".history-readout-main")).not.toBeEmpty();
-  await prices.getByText("Show the data in a table", { exact: true }).click();
+  await prices.getByText("Show the trades", { exact: true }).click();
   await expect(prices.getByRole("table").first()).toBeVisible();
   await fits(page, "a holding");
 

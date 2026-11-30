@@ -20,6 +20,10 @@
 // hand at two different prices (a sloped dashed line, flat after), the splits (both
 // markers, the "being updated" note) and a fourth investor whose purchases are far from the
 // source's closes (the Q6 note, on the euro long series: the fakes have no USD rates).
+// D-209: the value of the position on its right axis in every price shot, the normal series
+// at the six ranges' 1M, 3A and Tutto too, and a fifth investor with a monthly purchase plan
+// over three years (a long list of trades in its box that scrolls, opened and scrolled to
+// its end).
 // The browsers ask for reduced motion (review-screenshots.mjs), so each chart is drawn at once
 // in its final state; before each shot the line is checked to reach the last point, the
 // valuation day, at the right end of the chart, and the run stops if it does not.
@@ -132,6 +136,13 @@ export const UNPRICED = [
     transactions: [["BUY", 250, BUY("30", "21.00")]],
     prices: [[150, "22.40"], [30, "25.10"]],
   },
+];
+
+/** A monthly purchase plan over three years and a dividend a year: a long list of trades, in
+ * its box that scrolls (D-209). */
+export const PLAN = [
+  ...Array.from({ length: 36 }, (_, i) => ["BUY", 20 + i * 30, BUY("2", "60.00")]),
+  ...[1, 2, 3].map((year) => ["DIVIDEND", year * 365 - 100, DIVIDEND("12.00")]),
 ];
 
 /** Two purchases at about twice and seven times the source's close on their days (the closes
@@ -279,7 +290,7 @@ export async function splitHistoryShots(page, tag, shoot) {
 
 const PRICE_CARD = "Prezzo e prezzo medio di carico";
 // The Italian label of each price range and the value the route takes.
-const PRICE_RANGE = { "6M": "6M", "1A": "1Y", "Da quando lo possiedi": "MAX" };
+const PRICE_RANGE = { "1M": "1M", "6M": "6M", "1A": "1Y", "3A": "3Y", "5A": "5Y", Tutto: "MAX" };
 
 /** Waits until the price chart is drawn to its end: the price line reaches the x of its last
  * point (or the valuation day when the route sends the flat tail), and the hidden line of the
@@ -291,7 +302,9 @@ export async function priceDrawnToTheEnd(page, history, name) {
   const tail = history.segments.some((s) => s.flat);
   const lastPoint = history.points.at(-1);
   const end = !lastPoint ? null : tail ? toTime(history.valuation_day) : toTime(lastPoint.day);
-  const expected = { first: days[0], last: days.at(-1), end, pmc: history.pmc_unavailable.length === 0 };
+  // The value of the position (D-209) reaches the valuation day when that day has a value.
+  const value = history.days.at(-1)?.value != null;
+  const expected = { first: days[0], last: days.at(-1), end, pmc: history.pmc_unavailable.length === 0, value };
   const deadline = Date.now() + 3000;
   for (;;) {
     const gap = await page.locator(".price-card .history-chart").evaluate((chart, want) => {
@@ -305,16 +318,18 @@ export async function priceDrawnToTheEnd(page, history, name) {
       const right = Math.max(...axis.map((r) => r.right));
       const x = (time) => left + ((time - want.first) / (want.last - want.first || 1)) * (right - left);
       const line = rects("svg path[stroke-width='2.5']");
+      const worth = rects("svg path[stroke-width='2']");
+      const valueGap = !want.value ? 0 : worth.length === 0 ? Infinity : right - Math.max(...worth.map((r) => r.right));
       if (want.end !== null) {
         if (line.length === 0) return Infinity;
-        return x(want.end) - Math.max(...line.map((r) => r.right));
+        return Math.max(x(want.end) - Math.max(...line.map((r) => r.right)), valueGap);
       }
-      if (!want.pmc) return 0; // nothing but the trades to draw
+      if (!want.pmc) return valueGap; // nothing but the trades and the value to draw
       const cost = rects("svg path[stroke-width='1.5']");
-      return cost.length === 0 ? Infinity : right - Math.max(...cost.map((r) => r.right));
+      return cost.length === 0 ? Infinity : Math.max(right - Math.max(...cost.map((r) => r.right)), valueGap);
     }, expected);
     if (gap <= 2) return;
-    if (Date.now() > deadline) throw new Error(`${name}: the price line stops ${gap} px short`);
+    if (Date.now() > deadline) throw new Error(`${name}: the price or value line stops ${gap} px short`);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 }
@@ -356,18 +371,22 @@ async function priceShot(page, history, name, shoot) {
   await shoot(page, name);
 }
 
-/** The card at the top of the window; its tables opened when asked, scrolled to `row`. */
-async function showCard(page, { table = false, row = null } = {}) {
+/** The card at the top of the window; its trades opened when asked (D-209), the box scrolled
+ * to `row` or to its end. */
+async function showCard(page, { table = false, row = null, end = false } = {}) {
   const card = page.getByRole("region", { name: PRICE_CARD });
   await card.evaluate((element) => element.scrollIntoView({ block: "start" }));
   if (table) {
     const details = card.locator("details");
+    if ((await details.count()) === 0) return card; // no trade in the range: one line, no toggle
     if (!(await details.evaluate((element) => element.open))) {
-      await card.getByText("Mostra i dati in tabella", { exact: true }).click();
+      await card.getByText("Mostra le operazioni", { exact: true }).click();
     }
     await card.getByRole("table").first().waitFor();
+    const box = card.getByRole("region", { name: "Operazioni nel periodo" });
     if (row) await card.getByRole("cell", { name: row }).first().evaluate((e) => e.scrollIntoView({ block: "center" }));
     else await details.evaluate((element) => element.scrollIntoView({ block: "start" }));
+    if (end) await box.evaluate((element) => (element.scrollTop = element.scrollHeight));
   }
   return card;
 }
@@ -384,9 +403,17 @@ export async function demoPriceShots(page, tag, shoot) {
   await priceShot(page, history, `${tag}-price-manual-6m-table`, shoot);
 }
 
-/** The normal series at 1A: the hole dashed, the stale rows, the readout on a stale day. */
+/** The normal series at Tutto, 1M and 3A (D-209), then at 1A: the hole dashed, the readout on
+ * a stale day. */
 export async function normalPriceShots(page, tag, shoot, touch, assetId) {
   let history = await holding(page, assetId);
+  await showCard(page);
+  await priceShot(page, history, `${tag}-price-normal-max`, shoot);
+  for (const [label, name] of [["1M", "1m"], ["3A", "3y"]]) {
+    history = await priceRange(page, label, history);
+    await showCard(page);
+    await priceShot(page, history, `${tag}-price-normal-${name}`, shoot);
+  }
   history = await priceRange(page, "1A", history);
   const card = await showCard(page);
   await priceShot(page, history, `${tag}-price-normal-1y`, shoot);
@@ -401,8 +428,7 @@ export async function normalPriceShots(page, tag, shoot, touch, assetId) {
   await page.waitForTimeout(200);
   await priceShot(page, history, `${tag}-price-normal-pointer`, shoot);
   if (!touch) await page.mouse.move(0, 0);
-  await showCard(page, { table: true, row: /^Ultimo prezzo noto/ });
-  await priceShot(page, history, `${tag}-price-normal-stale-rows`, shoot);
+  await priceRange(page, "Tutto", history); // back to the default for the next session
 }
 
 /** A purchase, a sale and a dividend with the trades table; the security with no price. */
@@ -422,8 +448,18 @@ export async function manualPriceShots(page, tag, shoot, assetId) {
   const history = await holding(page, assetId);
   await showCard(page);
   await priceShot(page, history, `${tag}-price-manual-two`, shoot);
-  await showCard(page, { table: true, row: /^Prezzo a mano$/ });
+  await showCard(page, { table: true });
   await priceShot(page, history, `${tag}-price-manual-two-table`, shoot);
+}
+
+/** A monthly plan over three years: the long list of trades in its box, opened, then scrolled
+ * to its end with the header in view (D-209). */
+export async function planPriceShots(page, tag, shoot, assetId) {
+  const history = await holding(page, assetId);
+  await showCard(page, { table: true });
+  await priceShot(page, history, `${tag}-price-plan-trades`, shoot);
+  await showCard(page, { table: true, end: true });
+  await priceShot(page, history, `${tag}-price-plan-trades-end`, shoot);
 }
 
 /** The splits: both markers since you bought it, the recent one and its note at 1A. */

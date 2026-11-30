@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from uuid import uuid4
 
 import pytest
-from factories import assets_by_id, bond, buy, d, deposit, dividend, etf, split, stock_gbx
+from factories import assets_by_id, bond, buy, d, deposit, dividend, etf, sell, split, stock_gbx
 
 from portfolio_tracker.engine.history import (
     DateRange,
@@ -457,6 +457,122 @@ def test_no_transaction_in_view_gives_the_price_line_only() -> None:
     chart = _chart(a, [_account()], PriceHistory({MON: d(10)}), MON + timedelta(2), start=MON)
     assert len(chart.points) == 1 and chart.markers == () and not chart.adjusted_suspect
     assert {p.pmc for p in chart.days} == {None}
+
+
+# The value of the position on the price chart (D-209) --------------------------------------
+
+
+def test_the_value_starts_with_the_first_purchase_and_is_zero_once_sold() -> None:
+    a = etf()
+    account = _account(
+        buy(a, MON + timedelta(1), "4", "400", unit_price=d(100)),
+        sell(a, MON + timedelta(3), "4", "440"),
+    )
+    closes = PriceHistory({MON: d(100), MON + timedelta(1): d(100), MON + timedelta(2): d(110)})
+    chart = _chart(a, [account], closes, MON + timedelta(4), start=MON)
+    assert chart.value_currency == "EUR" and chart.value_unavailable == ()
+    rows = [(p.quantity, p.value, p.value_partial) for p in chart.days]
+    assert rows == [
+        (None, None, False),  # nothing held yet: no value, the line starts later
+        (d(4), d(400), False),
+        (d(4), d(440), False),
+        (d(0), d(0), False),  # sold out: the summary's 0
+        (d(0), d(0), False),
+    ]
+
+
+def test_with_no_price_the_value_is_the_cost_as_in_the_totals() -> None:
+    a = etf()
+    account = _account(buy(a, MON, "4", "100", "1"))
+    chart = _chart(a, [account], PriceHistory({MON + timedelta(1): d(30)}), MON + timedelta(1))
+    assert (chart.days[0].source, chart.days[0].value) == (PriceSource.NONE, d(101))
+    assert chart.days[1].value == d(120)
+
+
+def test_a_manual_price_before_a_split_values_the_position_in_today_units() -> None:
+    a = etf()
+    account = _account(
+        buy(a, date(2026, 3, 2), "10", "1000"), split(a, date(2026, 4, 15), "2", "1")
+    )
+    manual = PriceHistory({date(2026, 3, 31): d(120)}, {date(2026, 3, 31)})
+    chart = _chart(a, [account], manual, date(2026, 4, 30))
+    by_day = {p.day: p for p in chart.days}
+    before, after = by_day[date(2026, 3, 31)], by_day[date(2026, 4, 30)]
+    assert (before.quantity, before.price, before.value) == (d(20), d(60), d(1200))  # E14
+    assert (after.quantity, after.price, after.value) == (d(20), d(60), d(1200))
+
+
+def test_a_bond_and_a_pence_price_give_an_amount() -> None:
+    b = bond()
+    chart = _chart(
+        b, [_account(buy(b, MON, "5000", "4875", "5"))], PriceHistory({MON: d("98.2")}), MON
+    )
+    assert (chart.days[0].quantity, chart.days[0].value) == (d(5000), d(4910))
+    g = stock_gbx()
+    chart = _chart(
+        g,
+        [_account(buy(g, MON, "100", "240"), currency="GBP")],
+        PriceHistory({MON: d(250)}),
+        MON,
+    )
+    assert chart.days[0].value == d(250)  # 100 x 250 pence
+
+
+def test_another_currency_is_converted_each_day_and_partial_without_a_rate() -> None:
+    usd = etf("USD")
+    account = _account(buy(usd, MON, "10", "800"))
+    closes = PriceHistory({MON: d(100)})
+    rates = FxRates({"USD": {MON + timedelta(1): d("1.25")}})
+    chart = asset_price_history(
+        usd, [account], closes, fx=rates, start=None, valuation_day=MON + timedelta(1)
+    )
+    assert chart.value_currency == "EUR"
+    assert [(p.value, p.value_partial) for p in chart.days] == [
+        (None, True),  # no rate yet: not invented
+        (d(800), False),  # 1000 USD / 1.25
+    ]
+    assert chart.value_unavailable == ()
+    without = _chart(usd, [account], closes, MON + timedelta(1))
+    assert without.value_unavailable == ("USD",)
+    assert {(p.value, p.value_partial) for p in without.days} == {(None, True)}
+
+
+def test_two_accounts_in_two_currencies_sum_in_the_reporting_currency() -> None:
+    a = etf()
+    euro = _account(buy(a, MON, "10", "1000"))
+    dollar = _account(buy(a, MON, "5", "625"), currency="USD")
+    rates = FxRates({"USD": {MON: d("1.25")}, "GBP": {MON: d("0.8")}})
+    chart = asset_price_history(
+        a,
+        [euro, dollar],
+        PriceHistory({MON: d(100)}),
+        fx=rates,
+        value_currency="EUR",
+        start=None,
+        valuation_day=MON,
+    )
+    assert (chart.days[0].quantity, chart.days[0].value) == (d(15), d(1500))  # 1000 + 625 / 1.25
+    in_pounds = asset_price_history(
+        a,
+        [euro, dollar],
+        PriceHistory({MON: d(100)}),
+        fx=rates,
+        value_currency="GBP",
+        start=None,
+        valuation_day=MON,
+    )
+    assert in_pounds.days[0].value == d(1200)
+    alone = asset_price_history(
+        a,
+        [euro, dollar],
+        PriceHistory({MON: d(100)}),
+        value_currency="EUR",
+        start=None,
+        valuation_day=MON,
+    )
+    # the USD account has no rate to EUR: left out (D-73), the day partial
+    assert (alone.days[0].value, alone.days[0].value_partial) == (d(1000), True)
+    assert alone.value_unavailable == ("USD",)
 
 
 # The detected note (Q6) -------------------------------------------------------------------

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PriceHistory } from "./api/types";
-import { dayOf } from "./historyChart";
+import { dayOf, RANGES, VALUE_AXIS_MIN } from "./historyChart";
 import {
   BOTTOM_LIFT,
   BOTTOM_SIZE,
@@ -12,9 +12,13 @@ import {
   nearestDay,
   PRICE_AXIS_SCALE,
   PRICE_RANGE_KEY,
+  PRICE_RANGES,
   priceChart,
+  priceExtremes,
   priceNotes,
   readPriceRange,
+  VALUE_STYLE,
+  valueData,
   writePriceRange,
 } from "./priceChart";
 import { DAYS, PRICE_HISTORY } from "./test/priceHistory";
@@ -89,7 +93,7 @@ describe("the price chart's line (D-207)", () => {
   });
 
   it("draws the price in the first chart colour, dashed by its dash pattern, with no area", () => {
-    const [solid, dashed] = seriesOf(build());
+    const [solid, dashed] = seriesOf(build()).filter((s) => s.lineStyle?.color === "#000001");
     expect([solid.lineStyle?.color, dashed.lineStyle?.color]).toEqual(["#000001", "#000001"]);
     expect(solid.lineStyle?.type).toBe("solid");
     expect(dashed.lineStyle?.type).toEqual([6, 4]);
@@ -133,11 +137,73 @@ describe("the average cost and the trades", () => {
     expect(buy.data).toEqual([[t("2026-10-01"), 95.5]]);
     expect([buy.yAxisIndex, sell.yAxisIndex]).toEqual([0, 0]);
     expect(sell.data).toEqual([[t("2026-10-05"), 101]]);
-    expect([income.yAxisIndex, split.yAxisIndex]).toEqual([1, 1]);
+    expect([income.yAxisIndex, split.yAxisIndex]).toEqual([2, 2]);
     // A purchase in an account of another currency has no price: the bottom row too.
     const noPrice = build({ markers: [{ ...PRICE_HISTORY.markers[0], price: null }] });
     const row = seriesOf(noPrice).find((s) => s.symbol === "triangle") as Series;
-    expect(row.yAxisIndex).toBe(1);
+    expect(row.yAxisIndex).toBe(2);
+  });
+});
+
+describe("the value of the position (D-209)", () => {
+  const valueSeries = (history: Partial<PriceHistory> = {}) =>
+    seriesOf(build(history)).filter((s) => s.yAxisIndex === 1);
+
+  it("is a line alone in the third chart colour, thinner than the price, dashed by the same dash", () => {
+    const [solid, dashed] = valueSeries();
+    expect(VALUE_STYLE).toEqual({ slot: 2, width: 2, area: false });
+    expect([solid.lineStyle?.color, dashed.lineStyle?.color]).toEqual(["#000003", "#000003"]);
+    expect([solid.lineStyle?.width, dashed.lineStyle?.width]).toEqual([2, 2]);
+    expect(solid.lineStyle?.type).toBe("solid");
+    expect(dashed.lineStyle?.type).toEqual([6, 4]);
+    // No area: the bottom row of ● and ◆ (the fourth colour) stays on the plain surface.
+    expect(valueSeries().some((s) => s.areaStyle)).toBe(false);
+    const all = seriesOf(build());
+    expect(all.findIndex((s) => s.yAxisIndex === 1)).toBe(0); // drawn first, behind the price
+  });
+
+  it("is solid between two provider closes and dashed where a day's price is not one", () => {
+    const { SOLID, DASHED } = valueData(DAYS);
+    expect(SOLID).toEqual([
+      [t("2026-10-02"), 2000],
+      [t("2026-10-03"), 2000], // a Saturday with the last close: a provider close, solid
+      [t("2026-10-05"), 1012.5],
+    ]);
+    expect(DASHED).toEqual([
+      [t("2026-10-01"), 1910], // valued at cost: no price on that day
+      [t("2026-10-02"), 2000],
+      [t("2026-10-05"), null], // a break, not a line across the solid stretch
+      [t("2026-10-05"), 1012.5],
+      [t("2026-10-14"), 1012.5], // stale
+      [t("2026-10-15"), 1034],
+      [t("2026-10-20"), 1040], // manual, then its earlier manual price
+      [t("2026-10-24"), 1040],
+    ]);
+  });
+
+  it("leaves a gap where a day has no value: not held yet, or no rate", () => {
+    const days = DAYS.map((d, i) => (i < 3 ? { ...d, quantity: null, value: null } : d));
+    const { SOLID, DASHED } = valueData(days);
+    expect([...SOLID, ...DASHED].every(([time]) => time >= t("2026-10-05"))).toBe(true);
+    expect(valueData([DAYS[1]])).toEqual({ SOLID: [], DASHED: [] });
+  });
+
+  it("names the currencies without a rate in a note", () => {
+    expect(priceNotes({ ...PRICE_HISTORY, stale: [], value_unavailable: ["CHF"] })).toEqual([
+      { kind: "valueUnavailable", currencies: ["CHF"] },
+    ]);
+  });
+
+  it("picks the lowest and the highest real price in the range for the text alternative", () => {
+    expect(priceExtremes(PRICE_HISTORY)).toEqual({ low: PRICE_HISTORY.points[0], high: PRICE_HISTORY.points[3] });
+    // A price from before the range does not count; one price, or all equal, says nothing.
+    const before = { day: "2026-09-01", price: "1.00", kind: "PROVIDER" as const };
+    expect(priceExtremes({ ...PRICE_HISTORY, points: [before, ...PRICE_HISTORY.points] })?.low).toEqual(
+      PRICE_HISTORY.points[0],
+    );
+    expect(priceExtremes({ ...PRICE_HISTORY, points: PRICE_HISTORY.points.slice(0, 1) })).toBeNull();
+    const flat = PRICE_HISTORY.points.map((p) => ({ ...p, price: "5.00" }));
+    expect(priceExtremes({ ...PRICE_HISTORY, points: flat })).toBeNull();
   });
 });
 
@@ -151,7 +217,17 @@ describe("the axes and the pointer", () => {
     const onPriceAxis = seriesOf(option).filter((s) => (s.yAxisIndex ?? 0) === 0);
     const values = onPriceAxis.flatMap((s) => s.data.map(([, v]) => v)).filter((v) => v !== null);
     expect(values).toContain(95.5); // the cost and the purchase, below every close
-    expect(option.yAxis[1]).toMatchObject({ show: false, min: 0, max: 1 });
+    expect(option.yAxis[2]).toMatchObject({ show: false, min: 0, max: 1 });
+  });
+
+  it("puts the value of the position on its own axis on the right, from zero, with no grid", () => {
+    const option = build();
+    expect(option.yAxis).toHaveLength(3);
+    expect(option.yAxis[1]).toMatchObject({ type: "value", position: "right", min: VALUE_AXIS_MIN, splitNumber: 3 });
+    expect(VALUE_AXIS_MIN).toBe(0);
+    expect(option.yAxis[1].splitLine).toEqual({ show: false }); // one grid: the price's
+    const compact = new Intl.NumberFormat("it", { notation: "compact", maximumFractionDigits: 1 });
+    expect(option.yAxis[1].axisLabel?.formatter?.(2_500_000)).toBe(compact.format(2_500_000)); // as the dashboard's
   });
 
   it("is a time axis from the first sample day to the valuation day, its labels by width", () => {
@@ -187,7 +263,7 @@ describe("the axes and the pointer", () => {
   });
 
   it("lifts the bottom row of trades clear of the axis line, a little larger", () => {
-    const row = seriesOf(build()).filter((s) => s.yAxisIndex === 1 && s.symbol !== "none");
+    const row = seriesOf(build()).filter((s) => s.yAxisIndex === 2 && s.symbol !== "none");
     expect(row.map((s) => s.symbol)).toEqual(["circle", "diamond"]);
     for (const s of row) {
       expect(s).toMatchObject({ symbolSize: BOTTOM_SIZE, symbolOffset: [0, -BOTTOM_LIFT] });
@@ -198,7 +274,7 @@ describe("the axes and the pointer", () => {
   it("gives the pointer every sample day on the hidden axis, and no tooltip, zoom or visual map", () => {
     const option = build();
     const days = seriesOf(option).at(-1) as Series;
-    expect(days.yAxisIndex).toBe(1);
+    expect(days.yAxisIndex).toBe(2);
     expect(days.data.map(([time]) => time)).toEqual(DAYS.map((d) => t(d.day)));
     expect(days.lineStyle?.opacity).toBe(0);
     const keys = keysOf(option);
@@ -259,7 +335,19 @@ describe("the sources, the notes and the range", () => {
     expect(window.localStorage.getItem(PRICE_RANGE_KEY)).toBe("6M");
     expect(readPriceRange()).toBe("6M");
     expect(window.localStorage.getItem("pt.historyRange")).toBeNull(); // not the dashboard's
-    window.localStorage.setItem(PRICE_RANGE_KEY, "5Y");
+    window.localStorage.setItem(PRICE_RANGE_KEY, "ALL");
     expect(readPriceRange()).toBe("MAX");
+  });
+
+  it("offers the dashboard's six ranges, the same array (D-209)", () => {
+    expect(PRICE_RANGES).toBe(RANGES);
+    expect(PRICE_RANGES).toEqual(["1M", "6M", "1Y", "3Y", "5Y", "MAX"]);
+  });
+
+  it("reads every range stored by 1.2.0-rc.1 as it was, and the new ones", () => {
+    for (const stored of ["6M", "1Y", "MAX", "1M", "3Y", "5Y"]) {
+      window.localStorage.setItem(PRICE_RANGE_KEY, stored);
+      expect(readPriceRange()).toBe(stored);
+    }
   });
 });

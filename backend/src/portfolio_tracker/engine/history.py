@@ -35,7 +35,12 @@ from portfolio_tracker.engine.model import (
     TransactionType,
 )
 from portfolio_tracker.engine.ordering import replay_order
-from portfolio_tracker.engine.portfolio import AccountInput, aggregate
+from portfolio_tracker.engine.portfolio import (
+    AccountInput,
+    AccountPositions,
+    aggregate,
+    aggregate_positions,
+)
 from portfolio_tracker.engine.valuation import (
     FX_BASE,
     AccountValuation,
@@ -271,26 +276,34 @@ class _AccountPass:
         its quantity in today's units (x F, §8); a manual price is converted by
         `value_account` itself (D-202)."""
         ledger = self.replayer.advance_to(day)
-        adjusted: dict[UUID, Position] | None = None
-        for asset_id, position in ledger.positions.items():
-            factors = self.factors.get(asset_id)
-            factor = factors.at(day) if factors else ONE
-            if position.quantity == 0 or factor.is_one:
-                continue
-            series = prices.get(asset_id)
-            found = series.on_or_before(day) if series else None
-            if found is None or (series is not None and series.is_manual(found[0])):
-                continue
-            if adjusted is None:
-                adjusted = dict(ledger.positions)
-            adjusted[asset_id] = replace(
-                position, quantity=factor.quantity_today(position.quantity)
-            )
-        valued = (
-            ledger if adjusted is None else replace(ledger, positions=MappingProxyType(adjusted))
-        )
+        valued = _in_today_units(ledger, self.factors, prices, day)
         valuation = value_account(valued, assets, prices, fx, self.account.currency, day)
         return ledger, valuation
+
+
+def _in_today_units(
+    ledger: Ledger,
+    factors: Mapping[UUID, _Factors],
+    prices: Mapping[UUID, PriceHistory],
+    day: date,
+) -> Ledger:
+    """The ledger of `day` with each position priced by a provider close holding its quantity
+    in today's units (x F, §8); a manual price is converted by `value_account` itself (D-202).
+    One rule for the value series and the price chart's value of the position (D-209)."""
+    adjusted: dict[UUID, Position] | None = None
+    for asset_id, position in ledger.positions.items():
+        asset_factors = factors.get(asset_id)
+        factor = asset_factors.at(day) if asset_factors else ONE
+        if position.quantity == 0 or factor.is_one:
+            continue
+        series = prices.get(asset_id)
+        found = series.on_or_before(day) if series else None
+        if found is None or (series is not None and series.is_manual(found[0])):
+            continue
+        if adjusted is None:
+            adjusted = dict(ledger.positions)
+        adjusted[asset_id] = replace(position, quantity=factor.quantity_today(position.quantity))
+    return ledger if adjusted is None else replace(ledger, positions=MappingProxyType(adjusted))
 
 
 def _pairs(
@@ -534,6 +547,14 @@ class PriceDay:
     price_day: date | None
     source: PriceSource
     pmc: Decimal | None  # None when nothing is held, or not shown (`pmc_unavailable`)
+    # The position on that day (D-209): the quantity held over the accounts in view, in
+    # today's share units (None before the first purchase in view), and its value in
+    # `AssetPriceHistory.value_currency` with the summary's rules (the holdings list's sum
+    # over several accounts, D-143): 0 once sold, the cost with no price (D-46), None when no
+    # part could be converted; `value_partial` when some part could not be.
+    quantity: Decimal | None = None
+    value: Decimal | None = None
+    value_partial: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -560,6 +581,8 @@ class AssetPriceHistory:
     stale: tuple[DateRange, ...]
     pmc_unavailable: tuple[str, ...]  # account currencies that are not the quote currency
     adjusted_suspect: bool  # the detected note (Q6, D-203)
+    value_currency: str = ""  # the currency of the value of the position (D-209)
+    value_unavailable: tuple[str, ...] = ()  # currencies the value needs with no rate at all
 
 
 _MARKERS = {
@@ -587,16 +610,21 @@ def asset_price_history(
     accounts: Sequence[HistoryAccount],
     prices: PriceHistory,
     *,
+    fx: FxRates | None = None,
+    value_currency: str | None = None,
     start: date | None,
     valuation_day: date,
 ) -> AssetPriceHistory:
     """The price of one security on each sample day, its real points and their segments, the
-    average cost and the trades, in today's share units (D-203).
+    average cost, the value of the position and the trades, in today's share units (D-203,
+    D-209).
 
     `accounts`: the accounts in view, in the order of the holdings list; only their
     transactions of `asset` count. `prices`: the owner's series of the asset (manual prices
     merged, D-116), with the price before the first sample day, and the closes of the trade
     days for the detected note. `start`: the range's first day; None = the first transaction.
+    `fx`: the rates for the value of the position; `value_currency`: its currency (the
+    reporting currency over all accounts), None = the first account's (one account in view).
     """
     holdings = [
         (a, tuple(tx for tx in a.transactions if tx.asset_id == asset.id)) for a in accounts
@@ -615,15 +643,18 @@ def asset_price_history(
     replayers = [(a, Replayer(txs), _Factors(splits[a.account_id])) for a, txs in holdings]
     view = prices.stepping()
     divisor = quote_divisor(asset)
+    rates = (fx or FxRates({})).stepping()
+    if value_currency is None:
+        first = holdings[0][0] if holdings else (accounts[0] if accounts else None)
+        value_currency = first.currency if first else asset.quote_currency
+    value_unavailable = _without_rate(asset, [a for a, _ in holdings], rates, value_currency)
 
     points: list[PricePoint] = []
     out: list[PriceDay] = []
     with engine_context():
         for day in days:
-            held = [
-                (a, replayer.advance_to(day).positions.get(asset.id), factors.at(day))
-                for a, replayer, factors in replayers
-            ]
+            ledgers = [(a, replayer.advance_to(day), factors) for a, replayer, factors in replayers]
+            held = [(a, ledger.positions.get(asset.id), f.at(day)) for a, ledger, f in ledgers]
             found = view.on_or_before(day)
             price: Decimal | None = None
             source = PriceSource.NONE
@@ -644,7 +675,14 @@ def asset_price_history(
                     kind = PointKind.MANUAL if source is PriceSource.MANUAL else PointKind.PROVIDER
                     points.append(PricePoint(price_day, price, kind))
             pmc = None if pmc_unavailable else _pmc(held, divisor)
-            out.append(PriceDay(day, price, found[0] if found else None, source, pmc))
+            quantity, value, partial = _position_value(
+                asset, ledgers, view, rates, value_currency, day
+            )
+            out.append(
+                PriceDay(
+                    day, price, found[0] if found else None, source, pmc, quantity, value, partial
+                )
+            )
 
     return AssetPriceHistory(
         asset_id=asset.id,
@@ -657,7 +695,68 @@ def asset_price_history(
         stale=_merge(days, [d.source is PriceSource.STALE for d in out]),
         pmc_unavailable=pmc_unavailable,
         adjusted_suspect=_adjusted_suspect(asset, holdings, splits, prices, valuation_day),
+        value_currency=value_currency,
+        value_unavailable=value_unavailable,
     )
+
+
+def _without_rate(
+    asset: Asset, accounts: Sequence[HistoryAccount], fx: FxRates, currency: str
+) -> tuple[str, ...]:
+    """The currencies the value of the position needs (the quote currency to each account's,
+    each account's to `currency`) that have no rate at all: named, never invented."""
+    pairs = {(asset.quote_currency, a.currency) for a in accounts}
+    pairs |= {(a.currency, currency) for a in accounts}
+    return tuple(
+        sorted(
+            {
+                code
+                for source, target in pairs
+                if source != target
+                for code in (source, target)
+                if code != FX_BASE and fx.first_rate_date(code) is None
+            }
+        )
+    )
+
+
+def _position_value(
+    asset: Asset,
+    ledgers: Sequence[tuple[HistoryAccount, Ledger, _Factors]],
+    prices: PriceHistory,
+    fx: FxRates,
+    currency: str,
+    day: date,
+) -> tuple[Decimal | None, Decimal | None, bool]:
+    """The quantity in today's units, the value in `currency` and whether it is partial: each
+    account's position valued with the summary's rules (`value_account`, in today's units as
+    the value series), then summed as the holdings list sums them (`aggregate_positions`,
+    D-143); on the valuation day F = 1, so the last day is the holding page's figure."""
+    parts: list[AccountPositions] = []
+    quantity: Decimal | None = None
+    for account, ledger, factors in ledgers:
+        position = ledger.positions.get(asset.id)
+        if position is None:
+            continue
+        quantity = (quantity or ZERO) + factors.at(day).quantity_today(position.quantity)
+        valued = _in_today_units(ledger, {asset.id: factors}, {asset.id: prices}, day)
+        valuation = value_account(
+            valued, {asset.id: asset}, {asset.id: prices}, fx, account.currency, day
+        )
+        parts.append(
+            AccountPositions(
+                account.account_id,
+                account.currency,
+                {asset.id: position},
+                valuation.positions,
+            )
+        )
+    if not parts:
+        return None, None, False
+    summed = aggregate_positions(parts, fx, currency, day)
+    position_sum = summed.positions.get(asset.id)
+    value = position_sum.value if position_sum else None
+    return quantity, value, summed.partial
 
 
 def _pmc(

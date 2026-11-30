@@ -52,7 +52,7 @@ DASHBOARD, CHANGE, SCREEN, COLD = 1.5, 2.0, 1.0, 2.0
 # D-204: each history route, warm median (the requirement's 2 s; the conclusion is H3's).
 HISTORY = 2.0
 VALUE_RANGES = ("1M", "6M", "1Y", "3Y", "5Y", "MAX")
-PRICE_RANGES = ("6M", "1Y", "MAX")
+PRICE_RANGES = VALUE_RANGES  # the same six since D-209
 
 
 class Refused(Exception):
