@@ -4,6 +4,21 @@ What changed in each version of Portfolio Tracker, newest first. "Unreleased" co
 
 ## Unreleased
 
+## 1.2.0
+
+### Added
+- The dashboard shows how the value of your securities and your invested capital changed over time, from one month to the whole history; its table of the chart scrolls in a box of its own height.
+- A security's page shows its price over time with your average cost, your purchases, sales and dividends, and what your position was worth, on its own scale on the right, in the currency of the view; manual or out-of-date prices are dashed.
+- The price chart offers the same periods as the dashboard: 1 month, 6 months, 1, 3 and 5 years, and all.
+- Under the price chart, "Show the trades" lists your purchases, sales, dividends and splits in a box that scrolls.
+
+### Changed
+- After this update the app downloads the price history of every security again, once, in the background, so that prices before a stock split are on today's scale; with many securities this takes a few minutes, and meanwhile the charts say that the price history is being updated. From then on it does so by itself whenever the price source rescales a series.
+
+### Fixed
+- After a split, a manual price entered before it is converted to the new number of shares until you enter a new one.
+- Italian dates after a preposition now read correctly when the day is 8 or 11 ("dall'8 novembre", "l'11 novembre").
+
 ## 1.2.0-rc.2
 
 ### Added
