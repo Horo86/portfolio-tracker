@@ -15,6 +15,7 @@ import {
 import { WALKTHROUGH } from "../playwright.walkthrough.config";
 import { formatDay } from "../src/format/date";
 import { expectAccessible, nextCode } from "./helpers";
+import { italian } from "./italian";
 
 // The M5 acceptance path (private/plans/m5-acceptance.md, parts A to I) and the M6 parts N (the
 // Users screen, D-165) and O (security headers, API docs off, sessions: D-163, D-164) as one
@@ -883,35 +884,35 @@ test("the acceptance path, parts A to I, N and O", async ({ page, browser }) => 
     await day.fill(typed(TODAY));
     await page.getByLabel("Prezzo (% del nominale)").fill("101");
     await page.getByRole("button", { name: "Salva prezzo" }).click();
-    await expect(status(page, `Prezzo del ${shown(TODAY)} salvato.`)).toBeVisible();
-    await expect(page.getByText(`Prezzo in uso: 101,00% del ${shown(TODAY)} (a mano)`)).toBeVisible();
+    await expect(status(page, italian(`Prezzo del ${shown(TODAY)} salvato.`))).toBeVisible();
+    await expect(page.getByText(italian(`Prezzo in uso: 101,00% del ${shown(TODAY)} (a mano)`))).toBeVisible();
 
     // 42
     await page.getByRole("link", { name: "← Esempio BTP Test" }).click();
     await expect(positionValue).toContainText("3.030,00 €");
-    await expect(positionValue).toContainText(`Nominale 3.000 × 101,00% · prezzo del ${shown(TODAY)}`);
+    await expect(positionValue).toContainText(italian(`Nominale 3.000 × 101,00% · prezzo del ${shown(TODAY)}`));
     await expect(holdingGain).toContainText("+45,00 €");
 
     // 43
     await manualPricesButton(page).click();
-    await page.getByRole("button", { name: `Modifica il prezzo del ${shown(TODAY)}` }).click();
+    await page.getByRole("button", { name: italian(`Modifica il prezzo del ${shown(TODAY)}`) }).click();
     await expect(page.getByLabel("Data", { exact: true })).not.toBeEditable(); // read-only
     await page.getByLabel("Prezzo (% del nominale)").fill("99");
     await page.getByRole("button", { name: "Salva prezzo" }).click();
-    await expect(page.getByText(`Prezzo in uso: 99,00% del ${shown(TODAY)} (a mano)`)).toBeVisible();
+    await expect(page.getByText(italian(`Prezzo in uso: 99,00% del ${shown(TODAY)} (a mano)`))).toBeVisible();
     await page.getByRole("link", { name: "← Esempio BTP Test" }).click();
     await expect(positionValue).toContainText("2.970,00 €");
     await expect(holdingGain).toContainText(/.15,00\s€/);
 
     // 44
     await manualPricesButton(page).click();
-    const remove = page.getByRole("button", { name: `Elimina il prezzo del ${shown(TODAY)}` });
+    const remove = page.getByRole("button", { name: italian(`Elimina il prezzo del ${shown(TODAY)}`) });
     await remove.click();
     await page.getByRole("dialog").getByRole("button", { name: "Annulla" }).click();
-    await expect(page.getByText(`Prezzo in uso: 99,00% del ${shown(TODAY)} (a mano)`)).toBeVisible();
+    await expect(page.getByText(italian(`Prezzo in uso: 99,00% del ${shown(TODAY)} (a mano)`))).toBeVisible();
     await remove.click();
     await page.getByRole("dialog").getByRole("button", { name: "Elimina prezzo" }).click();
-    await expect(status(page, `Prezzo del ${shown(TODAY)} eliminato.`)).toBeVisible();
+    await expect(status(page, italian(`Prezzo del ${shown(TODAY)} eliminato.`))).toBeVisible();
     await expect(page.getByText("Nessun prezzo a mano per questo titolo.")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Prezzi a mano", level: 1 })).toBeFocused();
     await page.getByRole("link", { name: "← Esempio BTP Test" }).click();
@@ -926,7 +927,7 @@ test("the acceptance path, parts A to I, N and O", async ({ page, browser }) => 
     await page.getByRole("link", { name: "Inserisci un prezzo a mano" }).click();
     await page.getByLabel("Prezzo (EUR)").fill("104");
     await page.getByRole("button", { name: "Salva prezzo" }).click();
-    await expect(status(page, `Prezzo del ${shown(TODAY)} salvato.`)).toBeVisible();
+    await expect(status(page, italian(`Prezzo del ${shown(TODAY)} salvato.`))).toBeVisible();
     await page.getByRole("link", { name: "← Esempio ETF Test" }).click();
     await expect(page.getByText("Prezzo a mano", { exact: true })).toBeVisible();
     await expect(positionValue).toContainText("1.560,00 €");
@@ -989,7 +990,7 @@ test("the acceptance path, parts A to I, N and O", async ({ page, browser }) => 
     await manualPricesButton(page).click();
     await page.getByLabel("Prezzo (EUR)").fill("55");
     await page.getByRole("button", { name: "Salva prezzo" }).click();
-    await expect(status(page, `Prezzo del ${shown(TODAY)} salvato.`)).toBeVisible();
+    await expect(status(page, italian(`Prezzo del ${shown(TODAY)} salvato.`))).toBeVisible();
     await page.getByRole("link", { name: "← Esempio Temporaneo Bis" }).click();
     await page.getByRole("button", { name: "Modifica titolo" }).click();
     edit = page.getByRole("dialog");
@@ -1024,7 +1025,7 @@ test("the acceptance path, parts A to I, N and O", async ({ page, browser }) => 
       page.getByRole("heading", { name: greetingOf(ADMIN), level: 1 }),
     ).toBeVisible();
     await expect(
-      page.getByText(`Vista: tutti i conti (5) · valori in EUR al ${shown(TODAY)}`),
+      page.getByText(italian(`Vista: tutti i conti (5) · valori in EUR al ${shown(TODAY)}`)),
     ).toBeVisible();
     for (const text of [
       "Gli importi in altre valute sono convertiti al cambio più recente, anche guadagni e proventi passati.",
@@ -1399,7 +1400,10 @@ async function replaceTemporary(
 ) {
   await logInAs(page, { username: user.username, password: temporary });
   await expect(page.getByRole("heading", { name: "Cambia la password temporanea" })).toBeVisible();
-  const told = page.getByText(/^La tua password è stata reimpostata dall'amministratore il .+\.$/);
+  const told = page.getByText(
+    italian(`La tua password è stata reimpostata dall'amministratore il ${shown(TODAY)}.`),
+    { exact: true },
+  );
   await expect(told).toHaveCount(notice ? 1 : 0);
   await page.getByLabel("Password temporanea").fill(temporary);
   await page.getByLabel("Nuova password", { exact: true }).fill(user.password);

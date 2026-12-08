@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "./fixtures";
 
 import { apiPost, logIn, newUser } from "./helpers";
+import { italian } from "./italian";
 
 // A day typed with the keyboard in the app's language (M5 slice 6): gg/mm/aaaa, dd/mm/yyyy,
 // whatever the browser's own language. Invented accounts and securities only.
@@ -107,7 +108,7 @@ for (const language of ["en", "it"] as const) {
     await page.keyboard.press("Enter");
 
     const day = shown("2026-03-01", language);
-    const saved = language === "it" ? `Prezzo del ${day} salvato.` : `Price of ${day} saved.`;
+    const saved = language === "it" ? italian(`Prezzo del ${day} salvato.`) : `Price of ${day} saved.`;
     await expect(page.getByText(saved)).toBeVisible();
   });
 }
