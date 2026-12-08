@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "./fixtures";
 
 import { apiPost, logIn, newUser } from "./helpers";
+import { italian } from "./italian";
 
 // Screen 12 (D-149): a user's manual prices, entered, edited and deleted, and what they do to
 // the value of a holding. Invented securities and amounts only; market data is off on this
@@ -126,7 +127,7 @@ test("a bond with no automatic price: valued at cost, at the manual price, at co
   const day = shown(apiDay(await page.getByLabel("Data", { exact: true }).inputValue()), "it");
   await page.getByLabel("Prezzo (% del nominale)").fill("99,5");
   await page.getByRole("button", { name: "Salva prezzo" }).click();
-  await expect(page.getByText(`Prezzo del ${day} salvato.`)).toBeVisible();
+  await expect(page.getByText(italian(`Prezzo del ${day} salvato.`))).toBeVisible();
   await expect(page.getByRole("table", { name: "I tuoi prezzi a mano" })).toContainText("99,50%");
 
   await page.goto(`/holdings?account=${account.id}`);
@@ -134,9 +135,9 @@ test("a bond with no automatic price: valued at cost, at the manual price, at co
   await expect(row.getByText("Stimato al costo")).toHaveCount(0);
 
   await page.goto(`/holdings/${asset.id}/prices?account=${account.id}`);
-  await page.getByRole("button", { name: `Elimina il prezzo del ${day}` }).click();
+  await page.getByRole("button", { name: italian(`Elimina il prezzo del ${day}`) }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Elimina prezzo" }).click();
-  await expect(page.getByText(`Prezzo del ${day} eliminato.`)).toBeVisible();
+  await expect(page.getByText(italian(`Prezzo del ${day} eliminato.`))).toBeVisible();
   await page.goto(`/holdings?account=${account.id}`);
   await expect(row).toContainText(/980,00\s€/);
   await expect(row.getByText("Stimato al costo")).toBeVisible();
