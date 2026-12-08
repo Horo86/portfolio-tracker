@@ -52,12 +52,22 @@
 // the fake market server (:8717), at 1440x900, 820x1180 and 390x844, light and dark, and the
 // dashboard at 844x390 in dark; and the price chart of a security's page (D-207). `--only=history`
 // takes only these.
-import { spawn } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 
 import { chromium } from "@playwright/test";
 
-import { ADMIN, CSRF, DEMO, FRONTEND, freshPrices, portFree, ready, startDemo, stop } from "./demo-server.mjs";
+import {
+  ADMIN,
+  CSRF,
+  DEMO,
+  FRONTEND,
+  freshPrices,
+  marketInvestor as newMarketInvestor,
+  ready,
+  startDemo,
+  startMarket as startFakeMarket,
+  stop,
+} from "./demo-server.mjs";
 import {
   EMPTY_BASE,
   EMPTY_DATA,
@@ -560,76 +570,9 @@ async function addShots(page, tag) {
   await shoot(page, `${tag}-full-manual-prices-all-error`, true);
 }
 
-/** Starts the test-only launcher of fake providers on a fresh folder (D-194, as e2e/serve.sh
- * market): invented ISINs only, no outbound call. */
-async function startMarket() {
-  await portFree(MARKET_PORT);
-  rmSync(MARKET_DATA, { recursive: true, force: true });
-  mkdirSync(MARKET_DATA, { recursive: true });
-  const backend = `${FRONTEND}/../backend`;
-  const server = spawn(`${backend}/.venv/bin/python`, ["tests/e2e_market_server.py"], {
-    cwd: backend,
-    env: {
-      ...process.env,
-      PT_DATA_DIR: MARKET_DATA,
-      PT_HOST: "127.0.0.1",
-      PT_PORT: String(MARKET_PORT),
-      PT_STATIC_DIR: `${FRONTEND}/dist`,
-      PT_MARKET_DATA: "false",
-      PT_COOKIE_SECURE: "false",
-      PT_REQUIRE_2FA: "off",
-    },
-    stdio: "ignore",
-  });
-  console.log(`market server started, PID ${server.pid}`);
-  // Stopped by main's finally; also when this script is interrupted or exits on a crash.
-  const kill = () => {
-    if (server.exitCode === null && server.signalCode === null) server.kill("SIGTERM");
-  };
-  process.once("exit", kill);
-  for (const signal of ["SIGINT", "SIGTERM"]) {
-    process.once(signal, () => {
-      kill();
-      rmSync(MARKET_DATA, { recursive: true, force: true });
-      process.exit(130);
-    });
-  }
-  return server;
-}
-
-/** The market server's administrator, then a new Italian investor with the Moderno theme. */
-async function marketInvestor(browser, serial) {
-  const context = await browser.newContext({ baseURL: MARKET_BASE });
-  const api = context.request;
-  if (serial === 0) {
-    const created = await api.post("/api/v1/setup/admin", {
-      data: { ...MARKET_ADMIN, first_name: "Rita", last_name: "Esempio", email: "review-admin@example.org", language: "it" },
-      headers: CSRF,
-    });
-    if (created.status() !== 201) throw new Error(`market administrator refused (${created.status()})`);
-  } else {
-    const login = await api.post("/api/v1/auth/login", { data: MARKET_ADMIN, headers: CSRF });
-    if (!login.ok()) throw new Error(`market administrator login failed (${login.status()})`);
-  }
-  const username = `revisione-${serial}`;
-  const user = await api.post("/api/v1/admin/users", {
-    data: { username, language: "it", role: "INVESTOR", first_name: "Elena", last_name: "Esempio", email: `${username}@example.org` },
-    headers: CSRF,
-  });
-  if (!user.ok()) throw new Error(`market investor refused (${user.status()})`);
-  const { temporary_password } = await user.json();
-  await api.post("/api/v1/auth/logout", { headers: CSRF });
-  await api.post("/api/v1/auth/login", { data: { username, password: temporary_password }, headers: CSRF });
-  const password = "review investor password 0001";
-  await api.post("/api/v1/me/password", {
-    data: { current_password: temporary_password, new_password: password },
-    headers: CSRF,
-  });
-  await api.patch("/api/v1/me", { data: { theme: "moderno" }, headers: CSRF });
-  await api.post("/api/v1/accounts", { data: { name: "Conto esempio", currency: "EUR" }, headers: CSRF });
-  await context.close();
-  return { username, password };
-}
+/** The fake market server (D-194) and its investors, shared with the README script. */
+const startMarket = () => startFakeMarket(MARKET_DATA, MARKET_PORT);
+const marketInvestor = (browser, serial) => newMarketInvestor(browser, MARKET_BASE, MARKET_ADMIN, serial);
 
 /** The search and the create form with the price check, on the fake market server. Nothing is
  * saved. */
