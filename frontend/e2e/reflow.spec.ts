@@ -256,7 +256,7 @@ test("reflow: the 2FA dialog and the login's code step at 320 px", async ({ page
   await page.getByRole("button", { name: "Log in" }).click();
   await heading(page, "Two-step verification");
   await fits(page, "the login's code step", { bar: false });
-  await page.getByLabel("Code").fill(nextCode(secret));
+  await page.getByLabel("Code").fill(await nextCode(secret));
   await page.getByRole("button", { name: "Confirm" }).click();
   await heading(page, dashboardHeading(user));
 });
