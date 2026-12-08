@@ -216,25 +216,37 @@ export function totpAt(secret: string, step: number): string {
 }
 
 const usedStep = new Map<string, number>();
-
 /**
- * A code the server accepts now, never one of a step already used for this secret: the
- * server takes the previous, the current and the next step, and a code works once (D-174
- * (3)), so successive codes use increasing steps and nobody waits 30 seconds. At most three
- * codes per secret within one step: a spec that needs more fails here, clearly.
+ * A code the server accepts, never one of a step already used for this secret. The server takes
+ * the previous, the current and the next step as of its own clock when the code arrives, and a
+ * code works once (D-174 (3)), so successive codes use increasing steps. The first is the
+ * current step, never the previous one: if a 30-second boundary passes between this call and
+ * the server's check, the current step becomes the server's previous one and still works (the
+ * previous step would be refused: the enrolment failed so on 8 December 2026). So two codes per
+ * secret fit in one step (the current and the next); a third waits here for the next step,
+ * which costs at most 30 seconds, and only to a spec that needs three codes of one secret within
+ * one step. Every TOTP code of a test goes through `await nextCode()`.
  */
-export function nextCode(secret: string): string {
-  const now = Math.floor(Date.now() / STEP_MS);
-  const step = Math.max(now - 1, (usedStep.get(secret) ?? -Infinity) + 1);
-  if (step > now + 1) throw new Error("three codes of this secret used within one step");
-  usedStep.set(secret, step);
-  return totpAt(secret, step);
+export async function nextCode(secret: string): Promise<string> {
+  for (;;) {
+    const ms = Date.now();
+    const now = Math.floor(ms / STEP_MS);
+    const step = Math.max(now, (usedStep.get(secret) ?? -Infinity) + 1);
+    if (step <= now + 1) {
+      usedStep.set(secret, step);
+      return totpAt(secret, step);
+    }
+    const wait = (now + 1) * STEP_MS - ms + 50;
+    console.log(`nextCode: waited ${(wait / 1000).toFixed(1)} s for the next step`);
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
 }
 
 /** Six digits the server refuses: no code of the steps it accepts now. */
 export function wrongCode(secret: string): string {
   const now = Math.floor(Date.now() / STEP_MS);
-  const valid = new Set([-1, 0, 1, 2].map((d) => totpAt(secret, now + d)));
+  // The server's window now, or one step later (now - 1 .. now + 2), and the step after it.
+  const valid = new Set([-1, 0, 1, 2, 3].map((d) => totpAt(secret, now + d)));
   for (let far = 100; ; far++) {
     const code = totpAt(secret, now + far);
     if (!valid.has(code)) return code;

@@ -213,7 +213,7 @@ test("the acceptance path, parts A to I, N and O", async ({ page, browser }) => 
     await expect(page.getByRole("img", { name: "Codice QR per l'app di autenticazione" })).toBeVisible();
     await expectAccessible(page, "attivazione della verifica in due passaggi");
     adminSecret = ((await page.locator(".two-factor-key code").textContent()) ?? "").replace(/\s/g, "");
-    await page.getByLabel("Codice a 6 cifre generato dall'app").fill(nextCode(adminSecret));
+    await page.getByLabel("Codice a 6 cifre generato dall'app").fill(await nextCode(adminSecret));
     await page.getByRole("button", { name: "Conferma e attiva" }).click();
     await expect(page.getByRole("list", { name: "Codici di recupero" }).getByRole("listitem")).toHaveCount(10);
     await page.getByRole("button", { name: "Ho salvato i codici" }).click();
@@ -1230,7 +1230,7 @@ test("the acceptance path, parts A to I, N and O", async ({ page, browser }) => 
     // The Administrator gives the own password again and a code (D-174).
     const reset = page.getByRole("dialog", { name: "Reimpostare la password di marta?" });
     await reset.getByLabel("La tua password").fill(ADMIN.password);
-    await reset.getByLabel("Il tuo codice").fill(nextCode(adminSecret));
+    await reset.getByLabel("Il tuo codice").fill(await nextCode(adminSecret));
     await reset.getByRole("button", { name: "Reimposta password" }).click();
     const second = await shownOnce(page, "Password reimpostata");
     await expect(status(page, "Password di marta reimpostata.")).toBeVisible();
@@ -1339,7 +1339,7 @@ async function giveCode(page: Page) {
   await expect(
     page.getByRole("heading", { name: "Verifica in due passaggi", level: 1 }),
   ).toBeVisible();
-  await page.getByLabel("Codice").fill(nextCode(adminSecret));
+  await page.getByLabel("Codice").fill(await nextCode(adminSecret));
   await page.getByRole("button", { name: "Conferma" }).click();
 }
 

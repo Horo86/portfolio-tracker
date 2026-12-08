@@ -1440,7 +1440,7 @@ test("phone: two-step verification from Settings, then the login's code step", a
   expect(await outsideTheWindow(page)).toEqual([]);
   await expectTouchTargets(page, "main");
   await expectAccessible(page, "the login's code step on a phone");
-  await page.getByLabel("Code").fill(nextCode(secret));
+  await page.getByLabel("Code").fill(await nextCode(secret));
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByRole("heading", { name: dashboardHeading(user), level: 1 })).toBeVisible();
 });
