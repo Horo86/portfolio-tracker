@@ -216,29 +216,33 @@ export function totpAt(secret: string, step: number): string {
 }
 
 const usedStep = new Map<string, number>();
+/** Time the server surely needs, at most, from a code's computing to its check. */
+const CHECK_MS = 10_000;
+
 /**
  * A code the server accepts, never one of a step already used for this secret. The server takes
  * the previous, the current and the next step as of its own clock when the code arrives, and a
- * code works once (D-174 (3)), so successive codes use increasing steps. The first is the
- * current step, never the previous one: if a 30-second boundary passes between this call and
- * the server's check, the current step becomes the server's previous one and still works (the
- * previous step would be refused: the enrolment failed so on 8 December 2026). So two codes per
- * secret fit in one step (the current and the next); a third waits here for the next step,
- * which costs at most 30 seconds, and only to a spec that needs three codes of one secret within
- * one step. Every TOTP code of a test goes through `await nextCode()`.
+ * code works once (D-174 (3)), so successive codes use increasing steps. The previous step is
+ * used only while more than 10 seconds of the current one remain: near its end the server's
+ * check may come after the boundary, when the previous step is no longer accepted (the
+ * enrolment failed so on 8 December 2026); there the first step is the current one, which still
+ * works one step later. When the steps a secret may use now are spent, this waits for the next
+ * step (at most 30 seconds; only for several codes of one secret within one step). Every TOTP
+ * code of a test goes through `await nextCode()`.
  */
 export async function nextCode(secret: string): Promise<string> {
   for (;;) {
     const ms = Date.now();
     const now = Math.floor(ms / STEP_MS);
-    const step = Math.max(now, (usedStep.get(secret) ?? -Infinity) + 1);
+    const left = (now + 1) * STEP_MS - ms;
+    const earliest = left > CHECK_MS ? now - 1 : now;
+    const step = Math.max(earliest, (usedStep.get(secret) ?? -Infinity) + 1);
     if (step <= now + 1) {
       usedStep.set(secret, step);
       return totpAt(secret, step);
     }
-    const wait = (now + 1) * STEP_MS - ms + 50;
-    console.log(`nextCode: waited ${(wait / 1000).toFixed(1)} s for the next step`);
-    await new Promise((resolve) => setTimeout(resolve, wait));
+    console.log(`nextCode: waited ${((left + 50) / 1000).toFixed(1)} s for the next step`);
+    await new Promise((resolve) => setTimeout(resolve, left + 50));
   }
 }
 

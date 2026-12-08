@@ -293,6 +293,9 @@ test("two-factor authentication: enrolment, login, roles, turning it off", async
 // Last test of the file (D-183): it turns the option on for the whole server, and back off at
 // the end, whatever happens in between.
 test("two-factor for every user: a new investor is taken to the enrolment", async ({ browser }) => {
+  // Its first code may wait for the next 30-second step (nextCode): the first test used the
+  // administrator's secret a moment ago.
+  test.setTimeout(2 * 60_000);
   expect(lastAdmin.secret, "the first test enrols the administrator again").not.toBe("");
   const admin = await ownBrowser(browser);
   const page = admin.page;
