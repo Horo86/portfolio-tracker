@@ -145,6 +145,27 @@ export const PLAN = [
   ...[1, 2, 3].map((year) => ["DIVIDEND", year * 365 - 100, DIVIDEND("12.00")]),
 ];
 
+/** The long series' invented close on a day (history_close of e2e_market_server.py), 2 decimals. */
+const closeOn = (day) => {
+  const n = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse("2015-01-01T00:00:00Z")) / 86_400_000);
+  return (30 + 0.01 * n + 4 * Math.sin(n / 120) + Math.sin(n / 13)).toFixed(2);
+};
+/** A trade on the weekday `days` ago at that day's close, so no "far from the close" note. */
+const atClose = (make, days, quantity) => make(quantity, closeOn(daysAgo({ weekday: days })));
+
+/** The README's security (readme-screenshots.mjs): four purchases over four years at the day's
+ * close, a sale and a dividend a year; none in the hole or on the null day of the long series. */
+export const README_STORY = [
+  ["BUY", { weekday: 1450 }, atClose(BUY, 1450, "30")],
+  ["BUY", { weekday: 1000 }, atClose(BUY, 1000, "25")],
+  ["DIVIDEND", 900, DIVIDEND("21.00")],
+  ["BUY", { weekday: 640 }, atClose(BUY, 640, "20")],
+  ["DIVIDEND", 535, DIVIDEND("33.00")],
+  ["SELL", { weekday: 400 }, atClose(SELL, 400, "20")],
+  ["BUY", { weekday: 200 }, atClose(BUY, 200, "15")],
+  ["DIVIDEND", 170, DIVIDEND("30.00")],
+];
+
 /** Two purchases at about twice and seven times the source's close on their days (the closes
  * are about 70): the Q6 note, "a split is missing". */
 export const SUSPECT = [
